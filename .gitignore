@@ -1,0 +1,77 @@
+## Visual Studio / .NET için .gitignore
+## Kaynak: github/gitignore VisualStudio.gitignore şablonunun sadeleştirilmiş hali
+
+# Kullanıcıya özel dosyalar
+*.rsuser
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+launchSettings.json
+
+# Derleme çıktıları
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+publish/
+artifacts/
+
+# Visual Studio önbellek / ayar klasörleri
+.vs/
+.vscode/
+.idea/
+*.DotSettings.user
+_ReSharper*/
+
+# NuGet
+*.nupkg
+*.snupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+project.lock.json
+project.fragment.lock.json
+*.nuget.props
+*.nuget.targets
+
+# Test sonuçları
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+*.trx
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+
+# Geçici ve sistem dosyaları
+*.tmp
+*.temp
+*.log
+*.cache
+*.pdb
+*~
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+
+# Gizli bilgiler: bulut API anahtarı asla depoya girmez
+apikey*.json
+*.local.json
+secrets.json
+.env
+.env.*
+
+# Uygulamanın dışa aktardığı sohbet dosyaları
+sohbet_*.md
+sohbet_*.txt

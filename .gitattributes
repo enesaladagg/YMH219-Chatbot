@@ -1,0 +1,4 @@
+# Satır sonları depoda LF tutulur, Windows'ta CRLF olarak açılır.
+* text=auto
+*.sln text eol=crlf
+*.png binary

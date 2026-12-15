@@ -1,0 +1,18 @@
+# Kod biçimi: Visual Studio ve dotnet format bu kuralları kullanır.
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.cs]
+indent_size = 4
+csharp_new_line_before_open_brace = all
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_style_var_for_built_in_types = true:suggestion
+dotnet_sort_system_directives_first = true
+
+[*.{csproj,sln,json,md}]
+indent_size = 2
