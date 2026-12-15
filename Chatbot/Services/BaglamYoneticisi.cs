@@ -15,6 +15,7 @@ public static class BaglamYoneticisi
     public static IReadOnlyList<Mesaj> Kirp(IReadOnlyList<Mesaj> gecmis, int enFazlaMesaj, int enFazlaKarakter)
     {
         if (enFazlaMesaj < 1) throw new ArgumentOutOfRangeException(nameof(enFazlaMesaj));
+        if (enFazlaKarakter < 1) throw new ArgumentOutOfRangeException(nameof(enFazlaKarakter));
         if (gecmis.Count == 0) return Array.Empty<Mesaj>();
 
         var secilen = new List<Mesaj>();

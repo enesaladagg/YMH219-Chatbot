@@ -83,4 +83,12 @@ public class BaglamYoneticisiTestleri
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => BaglamYoneticisi.Kirp(SiraliGecmis(2), sinir, 1000));
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public void GecersizKarakterSiniri_Firlatir(int sinir)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => BaglamYoneticisi.Kirp(SiraliGecmis(2), 10, sinir));
+    }
 }

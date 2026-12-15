@@ -11,6 +11,7 @@ public sealed class ChatServisi
     private readonly List<Mesaj> _gecmis = new();
     private ILlmSaglayici _saglayici;
     private int _baglamMesajSiniri = 20;
+    private int _baglamKarakterSiniri = 24_000;
 
     public ChatServisi(ILlmSaglayici saglayici, string model, string? sistemTalimati = null)
     {
@@ -43,7 +44,11 @@ public sealed class ChatServisi
     }
 
     /// <summary>Modele gönderilecek geçmişin yaklaşık karakter üst sınırı.</summary>
-    public int BaglamKarakterSiniri { get; set; } = 24_000;
+    public int BaglamKarakterSiniri
+    {
+        get => _baglamKarakterSiniri;
+        set => _baglamKarakterSiniri = value >= 1 ? value : throw new ArgumentOutOfRangeException(nameof(value));
+    }
 
     /// <summary>Bir yanıt beklenirken true olur; aynı anda ikinci istek gönderilemez.</summary>
     public bool Mesgul { get; private set; }

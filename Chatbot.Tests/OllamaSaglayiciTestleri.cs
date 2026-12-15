@@ -164,6 +164,15 @@ public class OllamaSaglayiciTestleri
     }
 
     [Fact]
+    public async Task ModelleriListele_404IseModelDegilSunucuHatasi()
+    {
+        using var saglayici = Olustur(SahteOllamaSunucu.Hata(HttpStatusCode.NotFound, "404 page not found"));
+        var hata = await Assert.ThrowsAsync<SohbetHatasi>(() => saglayici.ModelleriListeleAsync());
+        Assert.Equal(HataTuru.SunucuHatasi, hata.Tur);
+        Assert.Contains("Ollama", hata.Message);
+    }
+
+    [Fact]
     public void Ad_BosDegil()
     {
         using var saglayici = Olustur(new SahteOllamaSunucu());

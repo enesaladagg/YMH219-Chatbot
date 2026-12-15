@@ -69,6 +69,11 @@ public sealed class OllamaSaglayici : ILlmSaglayici, IDisposable
             var sonuc = await _http.GetFromJsonAsync<OllamaModelListesi>("api/tags", JsonAyarlari.Varsayilan, iptal);
             return sonuc?.Models?.Select(m => m.Name).OrderBy(a => a).ToList() ?? new List<string>();
         }
+        catch (HttpRequestException hata) when (hata.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            // /api/tags bulunamıyorsa adres büyük olasılıkla bir Ollama sunucusu değildir.
+            throw new SohbetHatasi(HataTuru.SunucuHatasi, "Model listesi alınamadı; adres bir Ollama sunucusuna ait görünmüyor.", hata);
+        }
         catch (Exception hata) when (hata is not SohbetHatasi)
         {
             throw HttpHataCevirici.Cevir(hata, Ad, iptal);
