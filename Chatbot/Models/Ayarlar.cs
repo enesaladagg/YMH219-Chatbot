@@ -9,7 +9,8 @@ namespace Chatbot.Models;
 /// </summary>
 public sealed class Ayarlar
 {
-    public const string VarsayilanBulutAdresi = "https://api.openai.com/v1";
+    /// <summary>Varsayılan bulut servisi: Groq (ücretsiz katmanı var, OpenAI uyumlu).</summary>
+    public const string VarsayilanBulutAdresi = "https://api.groq.com/openai/v1";
     public const double VarsayilanSicaklik = 0.7;
     public const double EnDusukSicaklik = 0.0;
     public const double EnYuksekSicaklik = 2.0;
@@ -43,6 +44,9 @@ public sealed class Ayarlar
     public int? PencereYuksekligi { get; set; }
 
     /// <summary>Geçersiz veya eksik değerleri varsayılana ya da izin verilen aralığa çeker.</summary>
+    /// <summary>Ayarlar penceresi değişiklikleri bir kopya üzerinde yapar; İptal edilirse asıl ayarlar bozulmaz.</summary>
+    public Ayarlar Kopya() => (Ayarlar)MemberwiseClone();
+
     public void Dogrula()
     {
         if (!Enum.IsDefined(SaglayiciTuru)) SaglayiciTuru = SaglayiciTuru.Ollama;
