@@ -1,55 +1,98 @@
-using System.Drawing.Drawing2D;
+using Chatbot.Models;
 using Chatbot.Services;
 using Chatbot.UI.Controls;
 
 namespace Chatbot.UI;
 
 /// <summary>
-/// Ana pencere: üst çubuk (başlık, bağlantı durumu, model seçimi), ortada sohbet alanı,
-/// altta mesaj kutusu. Sohbet mantığı ChatServisi'ndedir; form yalnızca kullanıcı
-/// etkileşimini servise iletir ve servisin durumunu ekrana yansıtır.
+/// Ana pencere: üstte araç çubuğu (bağlantı durumu, rol ve model seçimi), solda kayıtlı sohbetler,
+/// ortada sohbet alanı, altta mesaj kutusu. Sohbet mantığı servislerdedir; form kullanıcı
+/// etkileşimini servislere iletir ve sonucu ekrana yansıtır.
+/// Sınıf okunabilir kalsın diye "partial" ile dosyalara bölünmüştür:
+/// MainForm.cs (kurulum, kısayollar, durum), MainForm.Gonderim.cs (mesaj gönderme, akış, durdurma),
+/// MainForm.Komutlar.cs (/komutlar), MainForm.Sohbetler.cs (sol panel işlemleri),
+/// MainForm.Ayarlar.cs (sağlayıcı, modeller, rol, tema, ayarlar penceresi).
 /// </summary>
-public sealed class MainForm : Form
+public sealed partial class MainForm : Form
 {
     private const string TercihEdilenModel = "qwen2.5:3b";
-    private const string VarsayilanTalimat = "Sen yardımsever bir Türkçe asistansın. Yanıtlarını açık ve kısa tut.";
 
-    private readonly OllamaSaglayici _saglayici;
+    private readonly AyarDeposu _ayarDeposu;
     private readonly ChatServisi _servis;
-    // Form kapanırken süren istekleri iptal etmek için.
+    private readonly SohbetOturumu _oturum;
+    private Ayarlar _ayarlar;
+    private ILlmSaglayici _saglayici;
+
+    // Form kapanırken süren tüm istekleri iptal etmek için.
     private readonly CancellationTokenSource _kapanis = new();
 
     private readonly SohbetPaneli _sohbet = new() { Dock = DockStyle.Fill };
+    private readonly SohbetListesi _liste = new();
+    private readonly GirdiAlani _girdi = new();
     private readonly BaglantiGostergesi _durum = new();
-    private readonly ComboBox _modelKutusu = new();
-    private readonly Button _yenile = new() { Text = "Yenile" };
-    private readonly Button _temizle = new() { Text = "Temizle" };
-    private readonly TextBox _girdi = new();
-    private readonly Button _gonder = new() { Text = "Gönder" };
+    private readonly Label _baslik = new() { Text = "Sohbet Asistanı", AutoSize = true };
+    private readonly TemaKutusu _personaKutusu = new();
+    private readonly TemaKutusu _modelKutusu = new();
+    private readonly Button _panelButonu;
+    private readonly Button _yenile;
+    private readonly Button _temizle;
+    private readonly Button _ayarlarButonu;
     private readonly ToolTip _ipucu = new();
 
-    private bool _bekliyor;
-    private bool _modellerYukleniyor;
-    private Task? _modelYukleme;
+    /// <summary>
+    /// Onay sorusu (Evet/Hayır). Varsayılanı MessageBox'tır; otomatik denemelerde pencere açılmasın diye değiştirilebilir.
+    /// </summary>
+    internal Func<string, string, bool> OnayIste { get; set; }
 
-    public MainForm()
+    public MainForm() : this(new UygulamaKlasoru())
     {
-        _saglayici = new OllamaSaglayici();
-        _servis = new ChatServisi(_saglayici, model: "", VarsayilanTalimat);
+    }
+
+    /// <param name="klasor">Ayarların ve sohbetlerin klasörü; denemelerde geçici bir klasör verilebilir.</param>
+    internal MainForm(UygulamaKlasoru klasor)
+    {
+        _ayarDeposu = new AyarDeposu(klasor);
+        _ayarlar = _ayarDeposu.Yukle();
+        Tema.Koyu = _ayarlar.KoyuTema;
+
+        _saglayici = SaglayiciOlustur();
+        var persona = PersonaKatalogu.Bul(_ayarlar.SonPersonaId, _ayarlar.OzelTalimat);
+        _servis = new ChatServisi(_saglayici, model: "", persona.SistemTalimati)
+        {
+            Sicaklik = _ayarlar.Sicaklik,
+            BaglamMesajSiniri = _ayarlar.BaglamMesajSiniri
+        };
+        _oturum = new SohbetOturumu(_servis, new SohbetDeposu(klasor)) { PersonaId = persona.Id };
+        OnayIste = (soru, baslik) => MessageBox.Show(this, soru, baslik, MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+
+        _panelButonu = Tema.SimgeButonu("", this); // ☰ menü simgesi
+        _yenile = Tema.SimgeButonu("", this);      // yenile oku
+        _temizle = Tema.SimgeButonu("", this);     // çöp kutusu
+        _ayarlarButonu = Tema.SimgeButonu("", this); // dişli
 
         Text = "Sohbet Asistanı";
         // Ölçüler Tema.Px ile elle ölçeklendiği için WinForms'un otomatik ölçeklemesi kapatılır.
         AutoScaleMode = AutoScaleMode.None;
-        ClientSize = new Size(Tema.Px(this, 960), Tema.Px(this, 680));
-        MinimumSize = new Size(Tema.Px(this, 560), Tema.Px(this, 420));
+        MinimumSize = new Size(Px(600), Px(440));
         StartPosition = FormStartPosition.CenterScreen;
-        BackColor = Tema.SohbetZemin;
         Font = Tema.Govde;
+        Tema.Rol(this, TemaRolu.SohbetZemin);
+        if (_ayarlar.PencereGenisligi is { } genislik && _ayarlar.PencereYuksekligi is { } yukseklik)
+            Size = new Size(genislik, yukseklik);
+        else
+            ClientSize = new Size(Px(1100), Px(720));
 
         ArayuzuKur();
         OlaylariBagla();
+        PersonaKutusunuDoldur(persona.Id);
+        SohbetListesiniYenile();
+        BosAciklamayiGuncelle();
+        // Dar pencerede sohbet alanına yer kalsın diye sol panel kapalı başlar.
+        _liste.Visible = ClientSize.Width >= Px(820);
+        Tema.AgacaUygula(this);
         KontrolleriGuncelle();
-        ActiveControl = _girdi; // Pencere açılınca doğrudan yazmaya başlanabilsin.
+        ActiveControl = _girdi.Kutu; // Pencere açılınca doğrudan yazmaya başlanabilsin.
     }
 
     private int Px(float deger) => Tema.Px(this, deger);
@@ -58,16 +101,18 @@ public sealed class MainForm : Form
 
     private void ArayuzuKur()
     {
-        var ustCubuk = UstCubukOlustur();
-        var altCubuk = GirdiAlaniOlustur();
+        // Sağ taraf: sohbet alanı ve altında mesaj kutusu.
+        var sag = new Panel { Dock = DockStyle.Fill };
+        sag.Controls.Add(_sohbet);
+        sag.Controls.Add(AyiriciCizgi(DockStyle.Bottom));
+        sag.Controls.Add(_girdi);
 
         // Dock sırası: Controls dizisinde sonda olan önce yerleşir. Bu yüzden Fill olan
-        // sohbet alanı ilk eklenir, kenar çubukları ve ayırıcı çizgiler ondan sonra.
-        Controls.Add(_sohbet);
+        // alan ilk eklenir; üst çubuk en son eklenir ve tüm genişliği kaplar.
+        Controls.Add(sag);
+        Controls.Add(_liste);
         Controls.Add(AyiriciCizgi(DockStyle.Top));
-        Controls.Add(ustCubuk);
-        Controls.Add(AyiriciCizgi(DockStyle.Bottom));
-        Controls.Add(altCubuk);
+        Controls.Add(UstCubukOlustur());
     }
 
     private Control UstCubukOlustur()
@@ -75,19 +120,13 @@ public sealed class MainForm : Form
         var cubuk = new Panel
         {
             Dock = DockStyle.Top,
-            Height = Px(68),
-            BackColor = Tema.Yuzey,
-            Padding = new Padding(Px(20), Px(10), Px(16), Px(10))
+            Height = Px(64),
+            Padding = new Padding(Px(10), Px(8), Px(14), Px(8))
         };
+        Tema.Rol(cubuk, TemaRolu.Yuzey);
 
-        var baslik = new Label
-        {
-            Text = "Sohbet Asistanı",
-            Font = Tema.Baslik,
-            ForeColor = Tema.Yazi,
-            AutoSize = true,
-            Margin = Padding.Empty
-        };
+        _baslik.Font = Tema.Baslik;
+        _baslik.Margin = Padding.Empty;
         _durum.Margin = new Padding(Px(2), Px(2), 0, 0);
 
         // Bağlantı durumu başlığın altında durur; dar pencerede butonlara yer kalsın.
@@ -97,300 +136,187 @@ public sealed class MainForm : Form
             WrapContents = false,
             AutoSize = true,
             Anchor = AnchorStyles.Left,
-            Margin = Padding.Empty,
-            BackColor = Tema.Yuzey
+            Margin = new Padding(Px(6), 0, 0, 0)
         };
-        baslikGrubu.Controls.Add(baslik);
+        baslikGrubu.Controls.Add(_baslik);
         baslikGrubu.Controls.Add(_durum);
 
-        _modelKutusu.DropDownStyle = ComboBoxStyle.DropDownList;
-        _modelKutusu.FlatStyle = FlatStyle.Flat;
-        _modelKutusu.Font = Tema.Govde;
-        _modelKutusu.Width = Px(200);
-        _modelKutusu.Anchor = AnchorStyles.Left;
-        _modelKutusu.Margin = new Padding(Px(16), 0, Px(8), 0);
-        _ipucu.SetToolTip(_modelKutusu, "Yanıt üretecek Ollama modeli");
+        KutuBicimle(_personaKutusu, 170);
+        _personaKutusu.Margin = new Padding(Px(12), 0, Px(8), 0);
+        KutuBicimle(_modelKutusu, 170);
+        _modelKutusu.Margin = new Padding(0, 0, Px(6), 0);
 
-        Tema.ButonBicimle(_yenile, birincil: false);
-        _yenile.Size = new Size(Px(80), Px(34));
-        _yenile.Anchor = AnchorStyles.Left;
-        _yenile.Margin = new Padding(0, 0, Px(8), 0);
-        _ipucu.SetToolTip(_yenile, "Ollama bağlantısını ve model listesini yeniden denetle");
+        _panelButonu.Anchor = AnchorStyles.Left;
+        _ipucu.SetToolTip(_panelButonu, "Sohbetler panelini aç/kapat");
+        _ipucu.SetToolTip(_modelKutusu, "Yanıt üretecek model");
+        _ipucu.SetToolTip(_yenile, "Bağlantıyı ve model listesini yeniden denetle");
+        _ipucu.SetToolTip(_temizle, "Bu sohbetin mesajlarını sil (Ctrl+L)");
+        _ipucu.SetToolTip(_ayarlarButonu, "Ayarlar: sağlayıcı, API anahtarı, sıcaklık, tema…");
 
-        Tema.ButonBicimle(_temizle, birincil: false);
-        _temizle.Size = new Size(Px(90), Px(34));
-        _temizle.Anchor = AnchorStyles.Left;
-        _temizle.Margin = Padding.Empty;
-        _ipucu.SetToolTip(_temizle, "Sohbet geçmişini sil");
-
-        // Başlık sola yaslanır ve boş alanı doldurur; diğerleri içerikleri kadar yer kaplar.
-        var tablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, BackColor = Tema.Yuzey };
-        tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (var i = 0; i < 3; i++) tablo.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        // Başlık grubu boş alanı doldurur; diğerleri içerikleri kadar yer kaplar.
+        var dizi = new Control[] { _panelButonu, baslikGrubu, _personaKutusu, _modelKutusu, _yenile, _temizle, _ayarlarButonu };
+        var tablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = dizi.Length, RowCount = 1 };
+        for (var i = 0; i < dizi.Length; i++)
+        {
+            tablo.ColumnStyles.Add(i == 1 ? new ColumnStyle(SizeType.Percent, 100) : new ColumnStyle(SizeType.AutoSize));
+            if (dizi[i] is Button buton)
+            {
+                buton.Anchor = AnchorStyles.Left;
+                buton.Margin = new Padding(Px(2), 0, Px(2), 0);
+            }
+            tablo.Controls.Add(dizi[i], i, 0);
+        }
         tablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        tablo.Controls.Add(baslikGrubu, 0, 0);
-        tablo.Controls.Add(_modelKutusu, 1, 0);
-        tablo.Controls.Add(_yenile, 2, 0);
-        tablo.Controls.Add(_temizle, 3, 0);
 
         cubuk.Controls.Add(tablo);
         return cubuk;
     }
 
-    private Control GirdiAlaniOlustur()
+    private void KutuBicimle(ComboBox kutu, int genislik)
     {
-        var cubuk = new Panel
-        {
-            Dock = DockStyle.Bottom,
-            Height = Px(100),
-            BackColor = Tema.Yuzey,
-            Padding = new Padding(Px(20), Px(14), Px(20), Px(14))
-        };
-
-        // Kenarlıksız TextBox'ı yuvarlak köşeli, çizgili bir çerçevenin içine koyuyoruz.
-        var cerceve = new Panel
-        {
-            Dock = DockStyle.Fill,
-            BackColor = Tema.Yuzey,
-            Padding = new Padding(Px(12), Px(9), Px(6), Px(9))
-        };
-        cerceve.Paint += (_, e) => CerceveCiz(cerceve, e.Graphics);
-        cerceve.Resize += (_, _) => cerceve.Invalidate();
-        cerceve.Click += (_, _) => _girdi.Focus();
-
-        _girdi.Multiline = true;
-        _girdi.AcceptsReturn = true; // Shift+Enter yeni satır ekleyebilsin.
-        _girdi.WordWrap = true;
-        _girdi.ScrollBars = ScrollBars.Vertical;
-        _girdi.BorderStyle = BorderStyle.None;
-        _girdi.Dock = DockStyle.Fill;
-        _girdi.Font = Tema.Govde;
-        _girdi.BackColor = Tema.GirdiZemin;
-        _girdi.ForeColor = Tema.Yazi;
-        _girdi.PlaceholderText = "Mesajınızı yazın…  (Enter: gönder, Shift+Enter: yeni satır)";
-        cerceve.Controls.Add(_girdi);
-
-        Tema.ButonBicimle(_gonder, birincil: true);
-        _gonder.Dock = DockStyle.Right;
-        _gonder.Width = Px(110);
-
-        cubuk.Controls.Add(cerceve);
-        cubuk.Controls.Add(new Panel { Dock = DockStyle.Right, Width = Px(12), BackColor = Tema.Yuzey });
-        cubuk.Controls.Add(_gonder);
-        return cubuk;
+        kutu.DropDownStyle = ComboBoxStyle.DropDownList;
+        kutu.FlatStyle = FlatStyle.Flat;
+        kutu.Font = Tema.Govde;
+        kutu.Width = Px(genislik);
+        kutu.DropDownWidth = Px(280);
+        kutu.Anchor = AnchorStyles.Left;
+        Tema.Rol(kutu, TemaRolu.Girdi);
     }
 
-    private void CerceveCiz(Control cerceve, Graphics g)
-    {
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        var alan = new RectangleF(0.5f, 0.5f, cerceve.Width - 1.5f, cerceve.Height - 1.5f);
-        using var yol = Tema.Yuvarlak(alan, Px(10));
-        using var firca = new SolidBrush(Tema.GirdiZemin);
-        using var kalem = new Pen(_girdi.Focused ? Tema.Vurgu : Tema.Cizgi);
-        g.FillPath(firca, yol);
-        g.DrawPath(kalem, yol);
-    }
-
-    private static Panel AyiriciCizgi(DockStyle yer) => new() { Dock = yer, Height = 1, BackColor = Tema.Cizgi };
+    private static Panel AyiriciCizgi(DockStyle yer) => Tema.Rol(new Panel { Dock = yer, Height = 1 }, TemaRolu.Cizgi);
 
     // ---------------------------------------------------------------- Olaylar
 
     private void OlaylariBagla()
     {
         // Servis geçmiş değişince haber verir; balonları geçmişle eşitleriz.
-        _servis.GecmisDegisti += (_, _) => UiDe(() => _sohbet.GecmisiEsitle(_servis.Gecmis));
+        _servis.GecmisDegisti += (_, _) => UiDe(GecmisDegisti);
+        _akisZamanlayici.Tick += AkisZamanlayici_Tick;
 
-        Shown += async (_, _) => await ModelleriYukleAsync();
-        _yenile.Click += async (_, _) => await ModelleriYukleAsync();
-        _temizle.Click += (_, _) => SohbetiTemizle();
-        _gonder.Click += async (_, _) => await MesajGonderAsync();
-        _modelKutusu.SelectedIndexChanged += (_, _) => _servis.Model = _modelKutusu.SelectedItem as string ?? "";
+        Shown += (_, _) => Calistir(ModelleriYukleAsync);
+        SizeChanged += (_, _) => DarPencereyeUyumla();
+        Layout += (_, _) => DarPencereyeUyumla();
 
-        _girdi.TextChanged += (_, _) => KontrolleriGuncelle();
-        _girdi.KeyDown += Girdi_KeyDown;
-        // Çerçevenin kenar rengi odakla değiştiği için yeniden çizdirilir.
-        _girdi.GotFocus += (_, _) => _girdi.Parent?.Invalidate();
-        _girdi.LostFocus += (_, _) => _girdi.Parent?.Invalidate();
+        _panelButonu.Click += (_, _) => Calistir(() => _liste.Visible = !_liste.Visible);
+        _yenile.Click += (_, _) => Calistir(ModelleriYukleAsync);
+        _temizle.Click += (_, _) => Calistir(SohbetiTemizle);
+        _ayarlarButonu.Click += (_, _) => Calistir(() => AyarlariAc());
+        _modelKutusu.SelectedIndexChanged += (_, _) => Calistir(ModelSecildi);
+        _personaKutusu.SelectedIndexChanged += (_, _) => Calistir(PersonaSecildi);
+
+        _girdi.GonderIstendi += (_, _) => Calistir(GirdiyiIsleAsync);
+        _girdi.DurdurIstendi += (_, _) => Calistir(Durdur);
+        _sohbet.YenidenUretIstendi += (_, _) => Calistir(YenidenUretAsync);
+
+        _liste.YeniIstendi += (_, _) => Calistir(YeniSohbet);
+        _liste.AcIstendi += (_, id) => Calistir(() => SohbetiAc(id));
+        _liste.YenidenAdlandirIstendi += (_, id) => Calistir(() => SohbetiYenidenAdlandir(id));
+        _liste.MarkdownIstendi += (_, id) => Calistir(() => SohbetiDisaAktar(id, markdown: true));
+        _liste.JsonIstendi += (_, id) => Calistir(() => SohbetiDisaAktar(id, markdown: false));
+        _liste.SilIstendi += (_, id) => Calistir(() => SohbetiSil(id));
+        _liste.IceAktarIstendi += (_, _) => Calistir(SohbetIceAktar);
     }
 
-    private async void Girdi_KeyDown(object? sender, KeyEventArgs e)
+    private void GecmisDegisti()
     {
-        // Enter gönderir, Shift+Enter normal şekilde yeni satır ekler.
-        if (e.KeyCode != Keys.Enter || e.Shift) return;
-        e.SuppressKeyPress = true; // "ding" sesini ve fazladan satırı engeller
-        await MesajGonderAsync();
+        // Yanıt bittiyse bekleyen akış parçası artık gösterilmemeli; kalıcı balon geliyor.
+        if (!_servis.Mesgul) _bekleyenMetin = null;
+        _sohbet.GecmisiEsitle(_servis.Gecmis);
+        DurumSatiriniGuncelle();
     }
+
+    /// <summary>Klavye kısayolları. Metin kutusu odaktayken de çalışsınlar diye formda yakalanır.</summary>
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        switch (keyData)
+        {
+            case Keys.Escape when _bekliyor:
+                Calistir(Durdur);
+                return true;
+            case Keys.Control | Keys.N:
+                Calistir(YeniSohbet);
+                return true;
+            case Keys.Control | Keys.L:
+                Calistir(SohbetiTemizle);
+                return true;
+            case Keys.Control | Keys.T:
+                Calistir(() => TemayiDegistir(!Tema.Koyu));
+                return true;
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    /// <summary>Dar pencerede başlık yazısı gizlenir; bağlantı durumu ve butonlar sığsın.</summary>
+    private void DarPencereyeUyumla()
+    {
+        _baslik.Visible = ClientSize.Width >= Px(900);
+    }
+
+    // ---------------------------------------------------------------- Hata güvenliği
 
     /// <summary>
-    /// Mesajı servise gönderir. Olay işleyicilerinden çağrıldığı için hiçbir hatayı dışarı sızdırmaz:
-    /// SohbetHatasi sohbet alanında hata balonu olarak gösterilir, yazılan metin kutuya geri konur.
+    /// Olay işleyicilerinden çağrılan işleri sarar: hiçbir hata olay işleyicisinden dışarı sızmaz,
+    /// kullanıcıya sohbet alanında Türkçe bir hata balonu olarak gösterilir.
     /// </summary>
-    private async Task MesajGonderAsync()
+    private void Calistir(Action islem)
     {
-        var metin = _girdi.Text;
-        if (_bekliyor || string.IsNullOrWhiteSpace(metin)) return;
-
-        // Model seçili değilse (ör. açılışta Ollama kapalıydı) önce listeyi bir kez daha dene;
-        // yine yoksa nedenini açıkça söyle. Metin kutuda kalır.
-        if (string.IsNullOrWhiteSpace(_servis.Model))
-        {
-            await ModelleriYukleAsync();
-            if (IsDisposed) return;
-            if (string.IsNullOrWhiteSpace(_servis.Model))
-            {
-                ModelYokHatasiGoster();
-                return;
-            }
-        }
-
-        _girdi.Clear();
-        BeklemeModu(true);
         try
         {
-            // await sırasında arayüz iş parçacığı serbest kalır; pencere donmaz.
-            await _servis.GonderAsync(metin, _kapanis.Token);
-            if (IsDisposed) return;
-            _durum.Ayarla(BaglantiDurumu.Bagli, "Ollama bağlı");
-        }
-        catch (SohbetHatasi hata)
-        {
-            if (IsDisposed) return;
-            // Servis başarısız kullanıcı mesajını geçmişten zaten çıkardı; metni kullanıcıya geri veriyoruz.
-            _sohbet.HataEkle(hata.Message, hata.Ipucu);
-            MetniGeriKoy(metin);
-            if (hata.Tur == HataTuru.BaglantiYok)
-                _durum.Ayarla(BaglantiDurumu.Yok, "Ollama'ya ulaşılamadı");
+            islem();
         }
         catch (Exception hata)
         {
-            if (IsDisposed) return;
-            _sohbet.HataEkle($"Beklenmeyen bir hata oluştu: {hata.Message}", "Tekrar deneyin; sorun sürerse uygulamayı yeniden başlatın.");
-            MetniGeriKoy(metin);
-        }
-        finally
-        {
-            if (!IsDisposed)
-            {
-                BeklemeModu(false);
-                _girdi.Focus();
-            }
+            BeklenmeyenHata(hata);
         }
     }
 
-    private void ModelYokHatasiGoster()
+    /// <summary>Asenkron işler için aynı koruma. "async void" yalnızca burada kullanılır.</summary>
+    private async void Calistir(Func<Task> islem)
     {
-        if (_durum.Durum == BaglantiDurumu.Yok)
-            _sohbet.HataEkle("Ollama'ya ulaşılamadığı için model seçilemedi.",
-                "Ollama'yı başlatın (ör. 'ollama serve') ve üstteki Yenile butonuna basın.");
-        else
-            _sohbet.HataEkle("Ollama'da yüklü bir model bulunamadı.",
-                $"Terminalde 'ollama pull {TercihEdilenModel}' çalıştırın ve Yenile'ye basın.");
-    }
-
-    private void MetniGeriKoy(string metin)
-    {
-        // Kullanıcı beklerken yeni bir şey yazdıysa onu silmeyelim.
-        _girdi.Text = string.IsNullOrEmpty(_girdi.Text) ? metin : metin + Environment.NewLine + _girdi.Text;
-        _girdi.SelectionStart = _girdi.TextLength;
-    }
-
-    /// <summary>
-    /// Model listesini yükler. Zaten süren bir yükleme varsa yenisini başlatmaz, aynı işi bekler;
-    /// böylece açılıştaki yükleme bitmeden gönderilen mesaj da doğru sonucu görür.
-    /// </summary>
-    private Task ModelleriYukleAsync()
-    {
-        if (_modelYukleme is { IsCompleted: false }) return _modelYukleme;
-        _modelYukleme = ModelleriGetirAsync();
-        return _modelYukleme;
-    }
-
-    /// <summary>Ollama'dan model listesini alır, kutuyu doldurur ve bağlantı göstergesini günceller.</summary>
-    private async Task ModelleriGetirAsync()
-    {
-        _modellerYukleniyor = true;
-        _durum.Ayarla(BaglantiDurumu.Denetleniyor, "Bağlantı denetleniyor…");
-        KontrolleriGuncelle();
         try
         {
-            var modeller = await _saglayici.ModelleriListeleAsync(_kapanis.Token);
-            if (IsDisposed) return;
-            ModelKutusunuDoldur(modeller);
-
-            if (modeller.Count == 0)
-            {
-                _durum.Ayarla(BaglantiDurumu.Uyari, "Ollama bağlı, model yok");
-                _ipucu.SetToolTip(_durum, $"Model indirmek için terminalde 'ollama pull {TercihEdilenModel}' çalıştırın, sonra Yenile'ye basın.");
-            }
-            else
-            {
-                _durum.Ayarla(BaglantiDurumu.Bagli, "Ollama bağlı");
-                _ipucu.SetToolTip(_durum, $"{modeller.Count} model bulundu.");
-            }
+            await islem();
         }
         catch (Exception hata)
         {
-            if (IsDisposed) return;
-            _durum.Ayarla(BaglantiDurumu.Yok, "Ollama'ya ulaşılamadı");
-            var ayrinti = hata is SohbetHatasi sh ? $"{sh.Message}\n{sh.Ipucu}" : hata.Message;
-            _ipucu.SetToolTip(_durum, ayrinti);
-        }
-        finally
-        {
-            _modellerYukleniyor = false;
-            if (!IsDisposed) KontrolleriGuncelle();
+            BeklenmeyenHata(hata);
         }
     }
 
-    /// <summary>
-    /// Seçim önceliği: önceden seçili model (Yenile'de korunsun) → tercih edilen model → ilk model.
-    /// </summary>
-    private void ModelKutusunuDoldur(IReadOnlyList<string> modeller)
+    private void BeklenmeyenHata(Exception hata)
     {
-        var onceki = _modelKutusu.SelectedItem as string;
-        _modelKutusu.BeginUpdate();
-        _modelKutusu.Items.Clear();
-        foreach (var model in modeller) _modelKutusu.Items.Add(model);
-        _modelKutusu.EndUpdate();
-
-        var secilecek = modeller.FirstOrDefault(m => m == onceki)
-                        ?? modeller.FirstOrDefault(m => string.Equals(m, TercihEdilenModel, StringComparison.OrdinalIgnoreCase))
-                        ?? modeller.FirstOrDefault();
-        _modelKutusu.SelectedItem = secilecek;
-        _servis.Model = secilecek ?? "";
-    }
-
-    private void SohbetiTemizle()
-    {
-        if (_bekliyor) return;
-        if (_servis.Gecmis.Count > 0)
-        {
-            var cevap = MessageBox.Show(this, "Tüm sohbet geçmişi silinecek. Emin misiniz?", "Sohbeti temizle",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
-            if (cevap != DialogResult.Yes) return;
-            _servis.Temizle();
-        }
-        // Geçmişte bulunmayan hata balonlarını da kaldırır.
-        _sohbet.Temizle();
-        _girdi.Focus();
+        if (IsDisposed || Disposing) return;
+        _sohbet.HataEkle($"Beklenmeyen bir hata oluştu: {hata.Message}", "Tekrar deneyin; sorun sürerse uygulamayı yeniden başlatın.");
     }
 
     // ---------------------------------------------------------------- Durum yardımcıları
 
-    private void BeklemeModu(bool bekliyor)
-    {
-        _bekliyor = bekliyor;
-        _sohbet.YaziyorGoster(bekliyor);
-        KontrolleriGuncelle();
-    }
-
-    /// <summary>Butonların ve model kutusunun etkinliğini tek yerden hesaplar.</summary>
+    /// <summary>Butonların ve kutuların etkinliğini tek yerden hesaplar.</summary>
     private void KontrolleriGuncelle()
     {
-        _gonder.Enabled = !_bekliyor && !string.IsNullOrWhiteSpace(_girdi.Text);
-        _temizle.Enabled = !_bekliyor;
-        _yenile.Enabled = !_bekliyor && !_modellerYukleniyor;
-        _modelKutusu.Enabled = !_bekliyor && !_modellerYukleniyor && _modelKutusu.Items.Count > 0;
+        var serbest = !_bekliyor;
+        _temizle.Enabled = serbest;
+        _ayarlarButonu.Enabled = serbest;
+        _yenile.Enabled = serbest && !_modellerYukleniyor;
+        _modelKutusu.Enabled = serbest && !_modellerYukleniyor && _modelKutusu.Items.Count > 0;
+        _personaKutusu.Enabled = serbest;
+        _liste.Enabled = serbest;
+        DurumSatiriniGuncelle();
+    }
+
+    /// <summary>Mesaj kutusunun altındaki satır: "qwen2.5:3b · NTP Ders Asistanı · bağlam: 12/20 mesaj".</summary>
+    private void DurumSatiriniGuncelle()
+    {
+        var model = string.IsNullOrWhiteSpace(_servis.Model) ? "model seçilmedi" : _servis.Model;
+        var persona = (_personaKutusu.SelectedItem as Persona)?.Ad ?? "";
+        var baglam = _servis.Gecmis.Count == 0
+            ? 0
+            : BaglamYoneticisi.Kirp(_servis.Gecmis, _servis.BaglamMesajSiniri, _servis.BaglamKarakterSiniri).Count;
+
+        var metin = $"{model} · {persona} · bağlam: {baglam}/{_servis.BaglamMesajSiniri} mesaj";
+        if (_servis.SonKirpilanMesajSayisi > 0)
+            metin += $" · eski {_servis.SonKirpilanMesajSayisi} mesaj bağlama alınmadı";
+        _girdi.DurumMetni = metin;
     }
 
     /// <summary>Olay başka bir iş parçacığından gelirse işi arayüz iş parçacığına aktarır.</summary>
@@ -403,16 +329,29 @@ public sealed class MainForm : Form
 
     // ---------------------------------------------------------------- Kapanış
 
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        Tema.BaslikCubugunuAyarla(this);
+    }
+
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        // Süren model isteği varsa iptal edilir; form kapandıktan sonra sonucu beklenmez.
+        // Süren istek varsa iptal edilir; form kapandıktan sonra sonucu beklenmez.
         _kapanis.Cancel();
+        if (!_bekliyor) _oturum.Kaydet();
+
+        // Pencere boyutu bir sonraki açılış için saklanır (büyütülmüşse normal boyutu).
+        var boyut = WindowState == FormWindowState.Normal ? Size : RestoreBounds.Size;
+        _ayarlar.PencereGenisligi = boyut.Width;
+        _ayarlar.PencereYuksekligi = boyut.Height;
+        _ayarDeposu.Kaydet(_ayarlar);
         base.OnFormClosing(e);
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
-        _saglayici.Dispose();
+        (_saglayici as IDisposable)?.Dispose();
         base.OnFormClosed(e);
     }
 
@@ -420,6 +359,8 @@ public sealed class MainForm : Form
     {
         if (disposing)
         {
+            _akisZamanlayici.Dispose();
+            _istekIptal?.Dispose();
             _kapanis.Dispose();
             _ipucu.Dispose();
         }
