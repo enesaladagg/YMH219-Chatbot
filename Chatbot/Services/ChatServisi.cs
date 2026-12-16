@@ -65,16 +65,7 @@ public sealed class ChatServisi
     /// <exception cref="SohbetHatasi">Servis yanıt veremezse.</exception>
     public async Task<Mesaj> GonderAsync(string metin, CancellationToken iptal = default)
     {
-        if (string.IsNullOrWhiteSpace(metin))
-            throw new ArgumentException("Boş mesaj gönderilemez.", nameof(metin));
-        if (Mesgul)
-            throw new InvalidOperationException("Önceki yanıt henüz tamamlanmadı.");
-        if (string.IsNullOrWhiteSpace(Model))
-            throw new SohbetHatasi(HataTuru.ModelBulunamadi, "Henüz bir model seçilmedi.");
-
-        var kullaniciMesaji = Mesaj.Kullanici(metin.Trim());
-        _gecmis.Add(kullaniciMesaji);
-        GecmisDegisti?.Invoke(this, EventArgs.Empty);
+        var kullaniciMesaji = KullaniciMesajiEkle(metin);
         Mesgul = true;
         try
         {
@@ -86,6 +77,96 @@ public sealed class ChatServisi
         catch
         {
             _gecmis.Remove(kullaniciMesaji);
+            throw;
+        }
+        finally
+        {
+            Mesgul = false;
+            GecmisDegisti?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>
+    /// GonderAsync'in akışlı hâli: her yeni parça geldiğinde <paramref name="parcaGeldi"/> o ana kadarki
+    /// tam metinle çağrılır. Kullanıcı yanıtı durdurursa (iptal) o ana kadar gelen kısım
+    /// Kesildi=true olarak geçmişe eklenir; hiç parça gelmediyse kullanıcı mesajı geri alınır.
+    /// </summary>
+    /// <exception cref="SohbetHatasi">Servis yanıt veremezse veya hiç parça gelmeden iptal edilirse.</exception>
+    public async Task<Mesaj> GonderAkisAsync(string metin, Action<string>? parcaGeldi, CancellationToken iptal = default)
+    {
+        var kullaniciMesaji = KullaniciMesajiEkle(metin);
+        return await AkisIleYanitlaAsync(kullaniciMesaji, parcaGeldi, iptal);
+    }
+
+    /// <summary>
+    /// Son asistan yanıtını siler ve aynı kullanıcı mesajı için yeni bir yanıt üretir.
+    /// Yeni yanıt alınamazsa eski yanıt geri konur.
+    /// </summary>
+    public async Task<Mesaj> SonYanitiYenidenUretAsync(Action<string>? parcaGeldi, CancellationToken iptal = default)
+    {
+        if (Mesgul) throw new InvalidOperationException("Önceki yanıt henüz tamamlanmadı.");
+        if (_gecmis.Count < 2 || _gecmis[^1].Rol != MesajRolu.Asistan)
+            throw new InvalidOperationException("Yeniden üretilecek bir yanıt yok.");
+
+        var eskiYanit = _gecmis[^1];
+        _gecmis.RemoveAt(_gecmis.Count - 1);
+        GecmisDegisti?.Invoke(this, EventArgs.Empty);
+        try
+        {
+            return await AkisIleYanitlaAsync(null, parcaGeldi, iptal);
+        }
+        catch
+        {
+            _gecmis.Add(eskiYanit);
+            GecmisDegisti?.Invoke(this, EventArgs.Empty);
+            throw;
+        }
+    }
+
+    private Mesaj KullaniciMesajiEkle(string metin)
+    {
+        if (string.IsNullOrWhiteSpace(metin))
+            throw new ArgumentException("Boş mesaj gönderilemez.", nameof(metin));
+        if (Mesgul)
+            throw new InvalidOperationException("Önceki yanıt henüz tamamlanmadı.");
+        if (string.IsNullOrWhiteSpace(Model))
+            throw new SohbetHatasi(HataTuru.ModelBulunamadi, "Henüz bir model seçilmedi.");
+
+        var kullaniciMesaji = Mesaj.Kullanici(metin.Trim());
+        _gecmis.Add(kullaniciMesaji);
+        GecmisDegisti?.Invoke(this, EventArgs.Empty);
+        return kullaniciMesaji;
+    }
+
+    /// <param name="geriAlinacak">Hata olursa geçmişten çıkarılacak kullanıcı mesajı (yeniden üretmede null).</param>
+    private async Task<Mesaj> AkisIleYanitlaAsync(Mesaj? geriAlinacak, Action<string>? parcaGeldi, CancellationToken iptal)
+    {
+        if (string.IsNullOrWhiteSpace(Model))
+            throw new SohbetHatasi(HataTuru.ModelBulunamadi, "Henüz bir model seçilmedi.");
+
+        Mesgul = true;
+        var birikmis = new System.Text.StringBuilder();
+        try
+        {
+            await foreach (var parca in _saglayici.AkisAsync(IstekOlustur(), iptal))
+            {
+                birikmis.Append(parca);
+                parcaGeldi?.Invoke(birikmis.ToString());
+            }
+            var asistanMesaji = Mesaj.Asistan(birikmis.ToString().Trim());
+            _gecmis.Add(asistanMesaji);
+            return asistanMesaji;
+        }
+        catch (SohbetHatasi hata) when (hata.Tur == HataTuru.Iptal && birikmis.ToString().Trim().Length > 0)
+        {
+            // Kullanıcı durdurdu ama bir kısım yazılmıştı: o kısım boşa gitmesin.
+            var yarim = Mesaj.Asistan(birikmis.ToString().Trim()) with { Kesildi = true };
+            _gecmis.Add(yarim);
+            return yarim;
+        }
+        catch
+        {
+            if (geriAlinacak is not null) _gecmis.Remove(geriAlinacak);
             throw;
         }
         finally

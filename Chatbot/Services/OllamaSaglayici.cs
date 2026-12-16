@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Chatbot.Models;
@@ -35,11 +36,7 @@ public sealed class OllamaSaglayici : ILlmSaglayici, IDisposable
 
     public async Task<string> YanitAlAsync(SohbetIstegi istek, CancellationToken iptal = default)
     {
-        var govde = new OllamaIstegi(
-            istek.Model,
-            istek.Mesajlar.Select(m => new OllamaMesaji(m.Rol.ApiAdi(), m.Icerik)).ToList(),
-            Akis: false,
-            new OllamaSecenekleri(istek.Sicaklik));
+        var govde = GovdeOlustur(istek, akis: false);
 
         try
         {
@@ -60,6 +57,79 @@ public sealed class OllamaSaglayici : ILlmSaglayici, IDisposable
         {
             throw HttpHataCevirici.Cevir(hata, Ad, iptal);
         }
+    }
+
+    /// <summary>
+    /// stream=true ile istek atar. Ollama her satırda bir JSON nesnesi gönderir (NDJSON):
+    /// {"message":{"content":"Mer"},"done":false} ... {"done":true}. Her satırdaki parça hemen döndürülür.
+    /// </summary>
+    public async IAsyncEnumerable<string> AkisAsync(SohbetIstegi istek,
+        [EnumeratorCancellation] CancellationToken iptal = default)
+    {
+        // C# yield içeren bloklarda catch'e izin vermediği için her await ayrı bir try/catch ile sarılır.
+        using var yanit = await Guvenli(() => AkisBaslatAsync(istek, iptal), iptal);
+        using var akis = await Guvenli(() => yanit.Content.ReadAsStreamAsync(iptal), iptal);
+        using var okuyucu = new StreamReader(akis);
+
+        var parcaGeldi = false;
+        while (true)
+        {
+            var satir = await Guvenli(() => okuyucu.ReadLineAsync(iptal).AsTask(), iptal);
+            if (satir is null) break;
+            if (string.IsNullOrWhiteSpace(satir)) continue;
+
+            var parca = Guvenli(() => JsonSerializer.Deserialize<OllamaAkisParcasi>(satir, JsonAyarlari.Varsayilan), iptal);
+            if (!string.IsNullOrEmpty(parca?.Error))
+                throw new SohbetHatasi(HataTuru.SunucuHatasi, $"{Ad} akış sırasında hata bildirdi: {parca.Error}");
+
+            var metin = parca?.Message?.Content;
+            if (!string.IsNullOrEmpty(metin))
+            {
+                parcaGeldi = true;
+                yield return metin;
+            }
+            if (parca?.Done == true) break;
+        }
+
+        if (!parcaGeldi)
+            throw new SohbetHatasi(HataTuru.GecersizYanit, "Model boş bir yanıt döndürdü.");
+    }
+
+    private async Task<HttpResponseMessage> AkisBaslatAsync(SohbetIstegi istek, CancellationToken iptal)
+    {
+        var mesaj = new HttpRequestMessage(HttpMethod.Post, "api/chat")
+        {
+            Content = JsonContent.Create(GovdeOlustur(istek, akis: true), options: JsonAyarlari.Varsayilan)
+        };
+        // ResponseHeadersRead: gövdenin tamamını beklemeden başlıklar gelince dönülür, akış okunabilir.
+        var yanit = await _http.SendAsync(mesaj, HttpCompletionOption.ResponseHeadersRead, iptal);
+        if (!yanit.IsSuccessStatusCode)
+        {
+            using (yanit)
+            {
+                var ayrinti = await HataMetniOkuAsync(yanit, iptal);
+                throw HttpHataCevirici.DurumKodundan(yanit.StatusCode, Ad, ayrinti);
+            }
+        }
+        return yanit;
+    }
+
+    private static OllamaIstegi GovdeOlustur(SohbetIstegi istek, bool akis) => new(
+        istek.Model,
+        istek.Mesajlar.Select(m => new OllamaMesaji(m.Rol.ApiAdi(), m.Icerik)).ToList(),
+        akis,
+        new OllamaSecenekleri(istek.Sicaklik));
+
+    private async Task<T> Guvenli<T>(Func<Task<T>> islem, CancellationToken iptal)
+    {
+        try { return await islem(); }
+        catch (Exception hata) when (hata is not SohbetHatasi) { throw HttpHataCevirici.Cevir(hata, Ad, iptal); }
+    }
+
+    private T Guvenli<T>(Func<T> islem, CancellationToken iptal)
+    {
+        try { return islem(); }
+        catch (Exception hata) when (hata is not SohbetHatasi) { throw HttpHataCevirici.Cevir(hata, Ad, iptal); }
     }
 
     public async Task<IReadOnlyList<string>> ModelleriListeleAsync(CancellationToken iptal = default)
@@ -121,6 +191,11 @@ public sealed class OllamaSaglayici : ILlmSaglayici, IDisposable
 
     private sealed record OllamaModeli(
         [property: JsonPropertyName("name")] string Name);
+
+    private sealed record OllamaAkisParcasi(
+        [property: JsonPropertyName("message")] OllamaMesaji? Message,
+        [property: JsonPropertyName("done")] bool Done,
+        [property: JsonPropertyName("error")] string? Error);
 
     private sealed record OllamaHatasi(
         [property: JsonPropertyName("error")] string? Error);

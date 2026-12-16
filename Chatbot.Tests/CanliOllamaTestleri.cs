@@ -40,6 +40,20 @@ public class CanliOllamaTestleri
     }
 
     [Fact]
+    public async Task GercekModel_AkisParcaParcaGelir()
+    {
+        using var saglayici = await HazirSaglayiciAsync();
+        if (saglayici is null) return;
+
+        var servis = new ChatServisi(saglayici, Model) { Sicaklik = 0 };
+        var parcaSayisi = 0;
+        var yanit = await servis.GonderAkisAsync("1'den 5'e kadar rakamlarla say.", _ => parcaSayisi++);
+
+        Assert.True(parcaSayisi > 1, "Yanıt tek parça geldi; akış çalışmıyor.");
+        Assert.Contains("5", yanit.Icerik);
+    }
+
+    [Fact]
     public async Task OlmayanModel_ModelBulunamadiHatasiVerir()
     {
         using var saglayici = await HazirSaglayiciAsync();

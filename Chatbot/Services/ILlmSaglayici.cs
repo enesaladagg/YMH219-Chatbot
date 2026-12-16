@@ -16,6 +16,12 @@ public interface ILlmSaglayici
     /// <exception cref="SohbetHatasi">Servise ulaşılamazsa veya yanıt bozuksa.</exception>
     Task<string> YanitAlAsync(SohbetIstegi istek, CancellationToken iptal = default);
 
+    /// <summary>
+    /// Yanıtı model ürettikçe parça parça döndürür (akış). Arayüz bu sayede metni yazılırken gösterebilir.
+    /// </summary>
+    /// <exception cref="SohbetHatasi">Servise ulaşılamazsa veya yanıt bozuksa.</exception>
+    IAsyncEnumerable<string> AkisAsync(SohbetIstegi istek, CancellationToken iptal = default);
+
     /// <summary>Kullanılabilir modellerin adlarını döndürür.</summary>
     Task<IReadOnlyList<string>> ModelleriListeleAsync(CancellationToken iptal = default);
 }
