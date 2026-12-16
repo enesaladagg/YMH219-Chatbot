@@ -68,6 +68,8 @@ Desktop.ini
 # Gizli bilgiler: bulut API anahtarı asla depoya girmez
 apikey*.json
 *.local.json
+# Örnek dosya (gerçek anahtar içermez) depoda kalmalı
+!apikey.local.example.json
 secrets.json
 .env
 .env.*

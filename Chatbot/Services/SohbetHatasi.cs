@@ -16,7 +16,7 @@ public sealed class SohbetHatasi : Exception
     /// <summary>Hata türüne göre kullanıcıya ne yapması gerektiğini anlatan ipucu.</summary>
     public string Ipucu => Tur switch
     {
-        HataTuru.BaglantiYok => "Ollama'nın çalıştığından emin olun (ör. 'ollama serve') ve adresi Ayarlar'dan kontrol edin.",
+        HataTuru.BaglantiYok => "Ollama kullanıyorsanız çalıştığından emin olun (ör. 'ollama serve'); bulut API kullanıyorsanız internet bağlantınızı ve adresi Ayarlar'dan kontrol edin.",
         HataTuru.ZamanAsimi => "Model ilk kez yükleniyor olabilir; biraz bekleyip tekrar deneyin.",
         HataTuru.ModelBulunamadi => "Modeli indirmek için terminalde 'ollama pull <model>' çalıştırın veya başka bir model seçin.",
         HataTuru.YetkisizAnahtar => "API anahtarınızı kontrol edin (CHATBOT_API_KEY ortam değişkeni veya apikey.local.json).",
