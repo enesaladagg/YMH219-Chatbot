@@ -6,7 +6,7 @@ namespace Chatbot.UI.Controls;
 /// Model yanıt üretirken sol tarafta görünen "Yazıyor…" göstergesi.
 /// Üç nokta sırayla koyulaşarak bir zamanlayıcıyla canlandırılır.
 /// </summary>
-internal sealed class YaziyorBalonu : Control, ISohbetOgesi
+internal sealed class YaziyorBalonu : Control, ISohbetOgesi, ITemaUyumlu
 {
     private const string Metin = "Yazıyor";
     private const int NoktaSayisi = 3;
@@ -15,7 +15,9 @@ internal sealed class YaziyorBalonu : Control, ISohbetOgesi
     private readonly System.Windows.Forms.Timer _zamanlayici = new() { Interval = 350 };
     private int _etkinNokta;
 
-    public bool SagaYasli => false;
+    public OgeHizasi Hiza => OgeHizasi.Sol;
+
+    public void TemaUygula() => BackColor = Tema.SohbetZemin;
 
     public YaziyorBalonu()
     {

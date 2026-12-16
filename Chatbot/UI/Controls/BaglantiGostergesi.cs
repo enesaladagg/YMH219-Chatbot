@@ -12,7 +12,7 @@ internal enum BaglantiDurumu
 }
 
 /// <summary>Renkli bir nokta ve yanında kısa bir yazıdan oluşan bağlantı durumu göstergesi.</summary>
-internal sealed class BaglantiGostergesi : Control
+internal sealed class BaglantiGostergesi : Control, ITemaUyumlu
 {
     private BaglantiDurumu _durum = BaglantiDurumu.Denetleniyor;
 
@@ -21,9 +21,15 @@ internal sealed class BaglantiGostergesi : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                  | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         Font = Tema.Kucuk;
+        TemaUygula();
+        Text = "Bağlantı denetleniyor…";
+    }
+
+    public void TemaUygula()
+    {
         ForeColor = Tema.Soluk;
         BackColor = Tema.Yuzey;
-        Text = "Bağlantı denetleniyor…";
+        Invalidate();
     }
 
     public BaglantiDurumu Durum
