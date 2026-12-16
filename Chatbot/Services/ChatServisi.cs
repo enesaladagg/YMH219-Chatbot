@@ -185,6 +185,33 @@ public sealed class ChatServisi
         GecmisDegisti?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// Kayıtlı bir sohbeti açmak için geçmişi verilen mesajlarla değiştirir.
+    /// Yalnızca kullanıcı ve asistan mesajları kabul edilir; sistem talimatı ayrıca SistemTalimati'na verilir.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Yanıt beklenirken.</exception>
+    /// <exception cref="ArgumentException">Listede boş mesaj veya sistem mesajı varsa (geçmiş değişmez).</exception>
+    public void GecmisiYukle(IEnumerable<Mesaj> mesajlar)
+    {
+        ArgumentNullException.ThrowIfNull(mesajlar);
+        if (Mesgul) throw new InvalidOperationException("Yanıt beklenirken geçmiş değiştirilemez.");
+
+        // Önce kopyalayıp denetle; hata varsa mevcut geçmiş bozulmasın.
+        var yeni = mesajlar.ToList();
+        foreach (var mesaj in yeni)
+        {
+            if (mesaj is null || mesaj.Icerik is null)
+                throw new ArgumentException("Geçmişte boş mesaj olamaz.", nameof(mesajlar));
+            if (mesaj.Rol is not (MesajRolu.Kullanici or MesajRolu.Asistan))
+                throw new ArgumentException("Geçmişte yalnızca kullanıcı ve asistan mesajları olabilir.", nameof(mesajlar));
+        }
+
+        _gecmis.Clear();
+        _gecmis.AddRange(yeni);
+        SonKirpilanMesajSayisi = 0;
+        GecmisDegisti?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Sistem talimatı + sınıra sığan en yeni geçmiş mesajları.</summary>
     internal SohbetIstegi IstekOlustur()
     {
