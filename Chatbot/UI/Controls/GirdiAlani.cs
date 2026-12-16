@@ -1,0 +1,180 @@
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+
+namespace Chatbot.UI.Controls;
+
+/// <summary>
+/// Alttaki mesaj yazma alanı: yuvarlak çerçeveli metin kutusu, Gönder/Durdur butonu ve altında küçük
+/// bir durum satırı (model · rol · bağlam). Enter gönderir, Shift+Enter yeni satır ekler.
+/// Yanıt beklenirken buton "Durdur"a dönüşür.
+/// </summary>
+internal sealed class GirdiAlani : Panel, ITemaUyumlu
+{
+    private readonly Panel _cerceve = new() { Dock = DockStyle.Fill };
+    private readonly Button _buton = new() { Text = "Gönder" };
+    private readonly Label _durum = new() { Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Label _yardim = new() { Text = "Kısayollar (?)", Dock = DockStyle.Right, AutoSize = true, TextAlign = ContentAlignment.MiddleRight, Cursor = Cursors.Help };
+    private readonly ToolTip _ipucu = new() { AutoPopDelay = 20000, InitialDelay = 200 };
+    private bool _bekliyor;
+
+    public const string KisayolMetni =
+        "Enter: gönder\n" +
+        "Shift+Enter: yeni satır\n" +
+        "Esc: yanıtı durdur\n" +
+        "Ctrl+N: yeni sohbet\n" +
+        "Ctrl+L: sohbeti temizle\n" +
+        "Ctrl+T: açık/koyu tema\n" +
+        "/yardim: komut listesi";
+
+    public GirdiAlani()
+    {
+        Dock = DockStyle.Bottom;
+        Height = Tema.Px(this, 124);
+        Padding = new Padding(Tema.Px(this, 20), Tema.Px(this, 12), Tema.Px(this, 20), Tema.Px(this, 4));
+        Tema.Rol(this, TemaRolu.Yuzey);
+
+        // Kenarlıksız TextBox'ı yuvarlak köşeli, çizgili bir çerçevenin içine koyuyoruz.
+        _cerceve.Padding = new Padding(Tema.Px(this, 12), Tema.Px(this, 9), Tema.Px(this, 6), Tema.Px(this, 9));
+        _cerceve.Paint += (_, e) => CerceveCiz(e.Graphics);
+        _cerceve.Resize += (_, _) => _cerceve.Invalidate();
+        _cerceve.Click += (_, _) => Kutu.Focus();
+
+        Kutu.Multiline = true;
+        Kutu.AcceptsReturn = true; // Shift+Enter yeni satır ekleyebilsin.
+        Kutu.WordWrap = true;
+        Kutu.ScrollBars = ScrollBars.Vertical;
+        Kutu.BorderStyle = BorderStyle.None;
+        Kutu.Dock = DockStyle.Fill;
+        Kutu.Font = Tema.Govde;
+        Kutu.PlaceholderText = "Mesajınızı yazın… (/yardim ile komutlar)";
+        _cerceve.Controls.Add(Kutu);
+
+        Tema.ButonBicimle(_buton, birincil: true);
+        _buton.Dock = DockStyle.Right;
+        _buton.Width = Tema.Px(this, 110);
+
+        _durum.Font = Tema.CokKucuk;
+        Tema.Rol(_durum, TemaRolu.SolukYazi);
+        _yardim.Font = Tema.CokKucuk;
+        Tema.Rol(_yardim, TemaRolu.SolukYazi);
+        _ipucu.SetToolTip(_yardim, KisayolMetni);
+        var durumSatiri = new Panel { Dock = DockStyle.Bottom, Height = Tema.Px(this, 22) };
+        durumSatiri.Controls.Add(_durum);
+        durumSatiri.Controls.Add(_yardim);
+
+        var ust = new Panel { Dock = DockStyle.Fill };
+        ust.Controls.Add(_cerceve);
+        ust.Controls.Add(new Panel { Dock = DockStyle.Right, Width = Tema.Px(this, 12) });
+        ust.Controls.Add(_buton);
+
+        Controls.Add(ust);
+        Controls.Add(durumSatiri);
+
+        _buton.Click += (_, _) => (_bekliyor ? DurdurIstendi : GonderIstendi)?.Invoke(this, EventArgs.Empty);
+        Kutu.TextChanged += (_, _) =>
+        {
+            ButonuGuncelle();
+            KaydirmaCubugunuGuncelle();
+        };
+        Kutu.Resize += (_, _) => KaydirmaCubugunuGuncelle();
+        Kutu.HandleCreated += (_, _) => KaydirmaCubugunuGuncelle();
+        Kutu.KeyDown += Kutu_KeyDown;
+        // Çerçevenin kenar rengi odakla değiştiği için yeniden çizdirilir.
+        Kutu.GotFocus += (_, _) => _cerceve.Invalidate();
+        Kutu.LostFocus += (_, _) => _cerceve.Invalidate();
+
+        TemaUygula();
+        ButonuGuncelle();
+    }
+
+    /// <summary>Kullanıcının yazdığı metin kutusu.</summary>
+    public TextBox Kutu { get; } = new();
+
+    /// <summary>Gönder/Durdur butonu (testler için).</summary>
+    public Button Buton => _buton;
+
+    /// <summary>Enter'a veya Gönder'e basıldı (yanıt beklenmiyorken).</summary>
+    public event EventHandler? GonderIstendi;
+
+    /// <summary>Yanıt beklenirken Durdur'a basıldı.</summary>
+    public event EventHandler? DurdurIstendi;
+
+    /// <summary>Yanıt bekleniyor mu? true iken buton "Durdur" olur ve her zaman tıklanabilir.</summary>
+    public bool Bekliyor
+    {
+        get => _bekliyor;
+        set
+        {
+            _bekliyor = value;
+            _buton.Text = value ? "Durdur" : "Gönder";
+            ButonuGuncelle();
+        }
+    }
+
+    /// <summary>Kutunun altındaki küçük durum yazısı.</summary>
+    public string DurumMetni
+    {
+        get => _durum.Text;
+        set
+        {
+            _durum.Text = value;
+            _ipucu.SetToolTip(_durum, value);
+        }
+    }
+
+    /// <summary>Gönderilemeyen metni kutuya geri koyar; kullanıcı bu arada yeni bir şey yazdıysa silinmez.</summary>
+    public void MetniGeriKoy(string metin)
+    {
+        Kutu.Text = string.IsNullOrEmpty(Kutu.Text) ? metin : metin + Environment.NewLine + Kutu.Text;
+        Kutu.SelectionStart = Kutu.TextLength;
+    }
+
+    public void TemaUygula()
+    {
+        _cerceve.BackColor = Tema.Yuzey;
+        Kutu.BackColor = Tema.GirdiZemin;
+        Kutu.ForeColor = Tema.Yazi;
+        _cerceve.Invalidate();
+    }
+
+    private void ButonuGuncelle() => _buton.Enabled = _bekliyor || !string.IsNullOrWhiteSpace(Kutu.Text);
+
+    /// <summary>Kaydırma çubuğu yalnızca metin kutuya sığmadığında görünür (boş kutuda gri çubuk olmasın).</summary>
+    private void KaydirmaCubugunuGuncelle()
+    {
+        if (!Kutu.IsHandleCreated) return;
+        var satirYuksekligi = Math.Max(1, TextRenderer.MeasureText("Ağ", Kutu.Font).Height);
+        var satirSayisi = Kutu.TextLength == 0 ? 1 : Kutu.GetLineFromCharIndex(Kutu.TextLength) + 1;
+        ShowScrollBar(Kutu.Handle, SB_VERT, satirSayisi * satirYuksekligi > Kutu.ClientSize.Height);
+    }
+
+    private const int SB_VERT = 1;
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowScrollBar(IntPtr hWnd, int wBar, bool bShow);
+
+    private void Kutu_KeyDown(object? sender, KeyEventArgs e)
+    {
+        // Enter gönderir, Shift+Enter normal şekilde yeni satır ekler.
+        if (e.KeyCode != Keys.Enter || e.Shift) return;
+        e.SuppressKeyPress = true; // "ding" sesini ve fazladan satırı engeller
+        if (!_bekliyor) GonderIstendi?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void CerceveCiz(Graphics g)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var alan = new RectangleF(0.5f, 0.5f, _cerceve.Width - 1.5f, _cerceve.Height - 1.5f);
+        using var yol = Tema.Yuvarlak(alan, Tema.Px(this, 10));
+        using var firca = new SolidBrush(Tema.GirdiZemin);
+        using var kalem = new Pen(Kutu.Focused ? Tema.Vurgu : Tema.Cizgi);
+        g.FillPath(firca, yol);
+        g.DrawPath(kalem, yol);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _ipucu.Dispose();
+        base.Dispose(disposing);
+    }
+}
