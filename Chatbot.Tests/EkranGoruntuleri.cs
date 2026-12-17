@@ -78,6 +78,12 @@ public class EkranGoruntuleri
             UsteKaydir(form);
             await Cek(form, hedef, "sohbet-acik-tema");
 
+            // Bağlantı bilgisi kartı: hapın altında açılmış hâli. Açılır pencere gerçekten gösterilmez (odak çalmasın);
+            // ana pencerenin ve kartın görüntüleri ayrı alınıp kart hapın altına yerleştirilir.
+            await Cagir(form, "BaglantiBilgisiniTazeleAsync");
+            Cagir(form, "BaglantiKartiniGuncelle");
+            await KartlaCek(form, hedef, "baglanti-bilgisi");
+
             form.TemayiDegistir(true);
             UsteKaydir(form);
             await Cek(form, hedef, "sohbet-koyu-tema");
@@ -90,14 +96,18 @@ public class EkranGoruntuleri
             await Gonder(form, "/temzle");
             await Cek(form, hedef, "komutlar");
 
-            using var ayarPenceresi = new AyarlarFormu(AyarlariAl(form))
-            {
-                StartPosition = FormStartPosition.Manual,
-                Location = new Point(-4000, -4000),
-                ShowInTaskbar = false
-            };
+            // Ayarlar: Bağlantı bölümü ("Bağlantıyı sına" sonucuyla) ve Model ve yanıtlar bölümü (model bilgisiyle).
+            using var ayarPenceresi = (AyarlarFormu)Cagir(form, "AyarlarPenceresiOlustur", (object)null!);
+            ayarPenceresi.StartPosition = FormStartPosition.Manual;
+            ayarPenceresi.Location = new Point(-4000, -4000);
+            ayarPenceresi.ShowInTaskbar = false;
             OdakAlmadanGoster(ayarPenceresi);
+            ayarPenceresi.BolumAc(AyarBolumu.Baglanti);
+            await ayarPenceresi.BaglantiyiSinaAsync();
             await Cek(ayarPenceresi, hedef, "ayarlar");
+            ayarPenceresi.BolumAc(AyarBolumu.ModelVeYanitlar);
+            await Task.Delay(2000); // model bilgisi Ollama'dan gelsin
+            await Cek(ayarPenceresi, hedef, "ayarlar-model");
             ayarPenceresi.Close();
 
             // Bağlantı hatası: Ollama adresi kasıtlı olarak kapalı bir porta çevrilir.
@@ -182,6 +192,49 @@ public class EkranGoruntuleri
     {
         _ = form.Handle;
         ShowWindow(form.Handle, SwShowNa);
+    }
+
+    /// <summary>Ana pencereyi, bağlantı kartı hapın hemen altında açıkmış gibi gölgesiyle birlikte kaydeder.</summary>
+    private static async Task KartlaCek(MainForm form, string hedef, string ad)
+    {
+        await Task.Delay(800);
+        form.PerformLayout();
+        form.Refresh();
+        var kart = (Control)Alan(form, "_baglantiKarti")!;
+        var hap = (Control)Alan(form, "_durum")!;
+        Tema.AgacaUygula(kart);
+
+        using var bmp = PencereGoruntusu(form);
+        using var kartBmp = new Bitmap(kart.Width, kart.Height);
+        kart.DrawToBitmap(kartBmp, new Rectangle(Point.Empty, kart.Size));
+
+        // Kartın sol üst köşesi: hapın 6 piksel altı (pencerenin kenarlığı dahil ekran koordinatlarına göre).
+        var hapEkran = hap.PointToScreen(new Point(0, hap.Height + 6));
+        var x = hapEkran.X - form.Left;
+        var y = hapEkran.Y - form.Top;
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            for (var i = 8; i >= 1; i--)
+            {
+                using var golge = new SolidBrush(Color.FromArgb(6, 0, 0, 0));
+                g.FillRectangle(golge, x - i + 3, y - i + 6, kart.Width + 2 * i, kart.Height + 2 * i);
+            }
+            g.DrawImage(kartBmp, x, y);
+            using var kalem = new Pen(Tema.Cizgi);
+            g.DrawRectangle(kalem, x - 1, y - 1, kart.Width + 1, kart.Height + 1);
+        }
+        bmp.Save(Path.Combine(hedef, ad + ".png"), ImageFormat.Png);
+    }
+
+    private static Bitmap PencereGoruntusu(Form form)
+    {
+        var bmp = new Bitmap(form.Width, form.Height);
+        using var g = Graphics.FromImage(bmp);
+        var hdc = g.GetHdc();
+        PrintWindow(form.Handle, hdc, PwRenderFullContent);
+        g.ReleaseHdc(hdc);
+        return bmp;
     }
 
     private static async Task Cek(Form form, string hedef, string ad)

@@ -22,6 +22,8 @@ Sohbet mantığının tamamı `ChatServisi` sınıfındadır.
 
 Geliştirme ve ekran görüntüleri **Ollama + qwen2.5:3b** ile yapılmıştır.
 
+> **"localhost" ne demek?** `http://localhost:11434` adresindeki *localhost* (127.0.0.1) **bu bilgisayar** demektir. Ollama modeli kendi bilgisayarınızda (ekran kartında) çalıştırır; mesajlar internete çıkmaz, API anahtarı ve ücret gerekmez. Doğrulamak için üst çubuktaki **Ollama · bu bilgisayarda** yazısına tıklayın: Ollama sürümü, modelin GPU'da çalıştığı ve saniyedeki token hızı görünür.
+
 ## Özellikler
 
 **Temel (föydeki asgari gereksinimler)**
@@ -43,10 +45,12 @@ Geliştirme ve ekran görüntüleri **Ollama + qwen2.5:3b** ile yapılmıştır.
 - **Sohbetlerde arama:** yan paneldeki "Sohbetlerde ara…" kutusu (`Ctrl+F`) kayıtlı sohbetleri başlığa ve mesaj içeriğine göre yazarken süzer; büyük/küçük harf ve Türkçe karakterler önemsenmez ("ogrenci" → "Öğrenci"), birden çok sözcük yazılırsa hepsi aranır, bulunan yerin kısa alıntısı listede gösterilir
 - **Sohbet komutları:** `/yardim`, `/temizle`, `/yeni`, `/model`, `/rol`, `/sicaklik`, `/kaydet`, `/disaaktar`, `/tekrar`; yanlış yazılan komut için öneri ("/temzle" → "/temizle?")
 - **Bağlam yönetimi:** modele en fazla N mesaj (varsayılan 20) ve belirli bir karakter sınırı gönderilir; dışarıda kalan eski mesaj sayısı durum satırında gösterilir
-- **Ayarlar penceresi:** sağlayıcı (Ollama / bulut), adresler, API anahtarı, sıcaklık (yaratıcılık), bağlam sınırı, akış açık/kapalı, koyu tema, **uzun kodu yan panelde göster** (kapatılırsa kod sohbetin içinde gösterilir), özel rol talimatı ve **Bağlantıyı sına**
-- **Açık / koyu tema** (çalışırken değişir), bağlantı durumu göstergesi, pencere boyutunun hatırlanması
+- **Bağlantı bilgisi:** üst çubuktaki *Ollama · bu bilgisayarda* yazısına tıklayınca Ollama sürümü, model (Qwen2 · 3.1B parametre · Q4_K_M), modelin GPU/CPU'da çalıştığı, sunucu gecikmesi ve son yanıtın hızı görünür; *Yeniden sına* ile ölçüm tekrarlanır
+- **Yanıt ölçümleri:** her yanıtın altında gerçek değerler: `qwen2.5:3b · 142 token · 38 token/sn · 3,7 sn` (ilk yanıtta model yükleme süresi de)
+- **Ayarlar penceresi** altı bölümden oluşur: **Bağlantı** (sağlayıcı kartları, adres doğrulama, *Bağlantıyı sına*: sürüm · model sayısı · gecikme), **Model ve yanıtlar** (varsayılan model ve bilgisi, Kesin ↔ Yaratıcı sıcaklık kaydırıcısı, bağlam sınırı, akış ve kod paneli anahtarları), **Görünüm** (Açık / Koyu / **Sistem**; seçim anında önizlenir, İptal geri alır), **Roller** (hazır roller ve karakter sayaçlı özel talimat), **Veriler ve gizlilik** (veri klasörü, tüm sohbetleri Markdown olarak dışa aktarma, onaylı *Tüm sohbetleri sil*, API anahtarı), **Hakkında** (sürüm, öğrenci bilgisi, teknolojiler, GitHub, kısayollar)
+- **Açık / koyu / sistem teması** (çalışırken değişir; Sistem, Windows temasını izler), logo ve asistan simgesi, model listesinde boyut rozeti (3.1B), Gönder butonu mesaj kutusunun içinde, uzun metinde karakter sayacı, pencere boyutunun hatırlanması
 - Ayrıntılı hata sınıflandırması: bağlantı yok, zaman aşımı, model bulunamadı, geçersiz anahtar, istek sınırı, sunucu hatası, bozuk yanıt
-- 468 otomatik test (xUnit); sahte HTTP sunucusuyla Ollama'sız çalışır, Ollama açıksa gerçek modelle uçtan uca testler de çalışır
+- 539 otomatik test (xUnit); sahte HTTP sunucusuyla Ollama'sız çalışır, Ollama açıksa gerçek modelle uçtan uca testler de çalışır
 
 **Arayüz ve animasyonlar**
 - **Animasyonlu butonlar:** üzerine gelince yumuşak renk geçişi, basınca hafif içe çökme, birincil butonlarda tıklanan noktadan yayılan dalga, klavyeyle gezinirken görünür odak halkası; iki temada da okunabilen pasif görünüm
@@ -69,7 +73,11 @@ Geliştirme ve ekran görüntüleri **Ollama + qwen2.5:3b** ile yapılmıştır.
 |---|---|
 | ![Koyu tema](docs/screenshots/sohbet-koyu-tema.png) | ![Komutlar](docs/screenshots/komutlar.png) |
 
-| Ayarlar | Servise ulaşılamadığında |
+| Bağlantı bilgisi | Ayarlar |
+|---|---|
+| ![Bağlantı bilgisi](docs/screenshots/baglanti-bilgisi.png) | ![Ayarlar](docs/screenshots/ayarlar-model.png) |
+
+| Ayarlar (Bağlantı) | Servise ulaşılamadığında |
 |---|---|
 | ![Ayarlar](docs/screenshots/ayarlar.png) | ![Bağlantı hatası](docs/screenshots/baglanti-hatasi.png) |
 
@@ -181,12 +189,13 @@ Chatbot/
 │  ├─ PersonaKatalogu.cs, KomutIsleyici.cs                 Roller ve /komutlar
 │  ├─ MarkdownAyristirici.cs, KodBilgisi.cs               Kod bloklarını ayırma, başlık/uzantı bilgisi
 │  ├─ SohbetArayici.cs, OneriKatalogu.cs                  Sohbetlerde arama, karşılama önerileri
+│  ├─ BaglantiDenetleyici.cs, SistemTemasi.cs            Sürüm/model/GPU bilgisi ve gecikme, Windows teması
 │  └─ ApiAnahtariOkuyucu.cs, SaglayiciFabrikasi.cs        Anahtarın bulunması, sağlayıcı seçimi
 └─ UI/
    ├─ MainForm*.cs            Ana pencere (partial: gönderim, komutlar, sohbetler, ayarlar, kod paneli)
    ├─ Animasyonlar/          Ortak zamanlayıcı (Animator), yumuşatma eğrileri, animasyonlu değerler
    ├─ Controls/               Animasyonlu buton, Gönder/Durdur, mesaj balonu, kod kartı ve kod paneli, sohbet paneli, bildirim…
-   ├─ Dialogs/                Ayarlar ve metin girişi pencereleri
+   ├─ Dialogs/                Ayarlar (bölümlü) ve metin girişi pencereleri
    └─ Tema.cs                 Açık/koyu renkler ve ölçekleme
 Chatbot.Tests/                xUnit testleri, sahte sağlayıcı ve sahte HTTP sunucusu
 ```
