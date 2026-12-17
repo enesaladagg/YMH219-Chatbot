@@ -72,26 +72,26 @@ public sealed partial class MainForm
     private string ModelAdi() => string.IsNullOrWhiteSpace(_servis.Model) ? "(seçilmedi)" : _servis.Model;
 
     private string ModelListesi() =>
-        _modelKutusu.Items.Count == 0 ? "(liste boş; bağlantıyı denetleyin)" : string.Join(", ", _modelKutusu.Items.Cast<string>());
+        _modeller.Count == 0 ? "(liste boş; bağlantıyı denetleyin)" : string.Join(", ", _modeller);
 
     /// <summary>"/model ad": ad listede varsa (büyük/küçük harf duyarsız) seçilir.</summary>
     private void ModelDegistir(string ad)
     {
-        var bulunan = _modelKutusu.Items.Cast<string>()
+        var bulunan = _modeller
             .FirstOrDefault(m => string.Equals(m, ad, StringComparison.OrdinalIgnoreCase));
         if (bulunan is null)
         {
             _sohbet.BilgiEkle($"\"{ad}\" adında bir model bulunamadı.\nKullanılabilir modeller: {ModelListesi()}");
             return;
         }
-        _modelKutusu.SelectedItem = bulunan;
+        ModelSec(bulunan, kaydet: true);
         _sohbet.BilgiEkle($"Model değiştirildi: {bulunan}");
     }
 
-    /// <summary>"/rol kimlik": rol kutusunda ilgili rolü seçer; seçim olayı talimatı değiştirir.</summary>
+    /// <summary>"/rol kimlik": rol seçicisinde ilgili rolü seçer ve talimatı değiştirir.</summary>
     private void RolDegistir(string personaId)
     {
-        var persona = _personaKutusu.Items.Cast<Persona>().FirstOrDefault(p => p.Id == personaId);
+        var persona = _personalar.FirstOrDefault(p => p.Id == personaId);
         if (persona is null) return;
         PersonaSec(persona.Id, kullaniciSecti: false);
 

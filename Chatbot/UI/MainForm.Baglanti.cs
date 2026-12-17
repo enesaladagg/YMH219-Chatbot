@@ -6,7 +6,7 @@ using Chatbot.UI.Dialogs;
 namespace Chatbot.UI;
 
 /// <summary>
-/// Bağlantı hapına tıklanınca açılan "Bağlantı bilgisi" kartı, hapın ipucu ve model listesindeki boyut rozetleri.
+/// Bağlantı hapına tıklanınca açılan "Bağlantı bilgisi" kartı, hapın ipucu ve model menüsündeki ayrıntılar (boyut, yüklü mü).
 /// Amaç, yanıtların gerçek bir modelden (ör. bu bilgisayarda çalışan Ollama + qwen2.5:3b) geldiğini görünür ve
 /// doğrulanabilir kılmaktır: sürüm, model ayrıntısı, GPU kullanımı, gecikme ve son yanıtın hızı.
 /// </summary>
@@ -17,8 +17,11 @@ public sealed partial class MainForm
     private BaglantiBilgisi? _sonBaglantiBilgisi;
     private Task? _bilgiTazeleme;
 
-    /// <summary>Model adı → parametre boyutu ("qwen2.5:3b" → "3.1B"); model kutusunda rozet olarak çizilir.</summary>
-    private readonly Dictionary<string, string> _modelRozetleri = new();
+    /// <summary>Model adı → ayrıntı (aile, parametre boyutu, nicemleme, dosya boyutu); model menüsünde gösterilir.</summary>
+    private readonly Dictionary<string, ModelAyrintisi> _modelAyrintilari = new();
+
+    /// <summary>O an belleğe yüklü modeller (Ollama /api/ps); model menüsünde "yüklü · GPU" ipucu olarak gösterilir.</summary>
+    private IReadOnlyList<YukluModel> _yukluModeller = Array.Empty<YukluModel>();
 
     private string SaglayiciAdresi => Bulut ? _ayarlar.BulutAdresi : _ayarlar.OllamaAdresi;
 
@@ -81,7 +84,7 @@ public sealed partial class MainForm
             BaglantiKartiniGuncelle();
 
             if (bilgi.Basarili && saglayici is IModelBilgisiSaglayici ek)
-                RozetleriGuncelle(await ek.ModelOzetleriAsync(_kapanis.Token));
+                ModelBilgileriniGuncelle(await ek.ModelOzetleriAsync(_kapanis.Token), await ek.YukluModellerAsync(_kapanis.Token));
         }
         catch (SohbetHatasi)
         {
@@ -117,14 +120,17 @@ public sealed partial class MainForm
         _ipucu.SetToolTip(_durum, string.Join("\n", satirlar));
     }
 
-    /// <summary>Model kutusundaki her modelin yanına parametre boyutunu ("3.1B") rozet olarak yazdırır.</summary>
-    private void RozetleriGuncelle(IReadOnlyList<ModelAyrintisi> ozetler)
+    /// <summary>
+    /// Model menüsündeki ayrıntıları günceller: her modelin parametre boyutu ("3.1B" rozeti), ailesi, nicemlemesi,
+    /// dosya boyutu ve o an belleğe yüklüyse nerede çalıştığı ("yüklü · GPU").
+    /// </summary>
+    private void ModelBilgileriniGuncelle(IReadOnlyList<ModelAyrintisi> ozetler, IReadOnlyList<YukluModel> yukluler)
     {
         if (IsDisposed) return;
-        _modelRozetleri.Clear();
-        foreach (var ozet in ozetler)
-            if (!string.IsNullOrWhiteSpace(ozet.ParametreBoyutu)) _modelRozetleri[ozet.Ad] = ozet.ParametreBoyutu;
-        _modelKutusu.Invalidate();
+        _modelAyrintilari.Clear();
+        foreach (var ozet in ozetler) _modelAyrintilari[ozet.Ad] = ozet;
+        _yukluModeller = yukluler;
+        ModelSeciciyiYenile();
     }
 
     /// <summary>Yanıt gelince son yanıt bilgisi kartta ve ipucunda güncellenir.</summary>

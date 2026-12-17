@@ -13,9 +13,8 @@ public sealed partial class MainForm
     private ILlmSaglayici? _modelYuklenenSaglayici;
     private SohbetHatasi? _sonBaglantiHatasi;
 
-    // Kutulara kod ile değer verilirken SelectedIndexChanged olayının yan etkileri (ayar kaydı,
-    // "Özel" rol için pencere açma) çalışmasın diye kullanılır.
-    private bool _programatikSecim;
+    /// <summary>Sağlayıcının döndürdüğü modeller (seçicideki sırayla).</summary>
+    private readonly List<string> _modeller = new();
 
     // ---------------------------------------------------------------- Sağlayıcı
 
@@ -38,7 +37,8 @@ public sealed partial class MainForm
     private void SaglayiciyiYenile()
     {
         _sonBaglantiBilgisi = null;
-        _modelRozetleri.Clear();
+        _modelAyrintilari.Clear();
+        _yukluModeller = Array.Empty<YukluModel>();
         var eski = _saglayici;
         _saglayici = SaglayiciOlustur();
         _servis.Saglayici = _saglayici;
@@ -114,7 +114,7 @@ public sealed partial class MainForm
             var modeller = await saglayici.ModelleriListeleAsync(_kapanis.Token);
             // Bu sırada ayarlar değiştiyse eski sağlayıcının sonucu önemsizdir.
             if (IsDisposed || saglayici != _saglayici) return;
-            ModelKutusunuDoldur(modeller);
+            ModelSecicisiniDoldur(modeller);
 
             if (modeller.Count == 0)
             {
@@ -134,7 +134,7 @@ public sealed partial class MainForm
         catch (Exception hata)
         {
             if (IsDisposed || saglayici != _saglayici) return;
-            ModelKutusunuDoldur(Array.Empty<string>());
+            ModelSecicisiniDoldur(Array.Empty<string>());
             BaglantiHatasiGoster(hata as SohbetHatasi
                                  ?? new SohbetHatasi(HataTuru.BaglantiYok, $"Bağlantı kurulamadı: {hata.Message}", hata));
         }
@@ -146,42 +146,68 @@ public sealed partial class MainForm
     }
 
     /// <summary>
-    /// Seçim önceliği: önceden seçili model (yenilemede korunsun) → en son kullanılan model →
+    /// Model seçicisini doldurur. Seçim önceliği: önceden seçili model (yenilemede korunsun) → en son kullanılan model →
     /// tercih edilen model → ilk model.
     /// </summary>
-    private void ModelKutusunuDoldur(IReadOnlyList<string> modeller)
+    private void ModelSecicisiniDoldur(IReadOnlyList<string> modeller)
     {
-        var onceki = _modelKutusu.SelectedItem as string;
-        _programatikSecim = true;
-        try
-        {
-            _modelKutusu.BeginUpdate();
-            _modelKutusu.Items.Clear();
-            foreach (var model in modeller) _modelKutusu.Items.Add(model);
-            _modelKutusu.EndUpdate();
+        var onceki = _modelSecici.SeciliId;
+        _modeller.Clear();
+        _modeller.AddRange(modeller);
+        ModelSeciciyiYenile();
 
-            var secilecek = modeller.FirstOrDefault(m => m == onceki)
-                            ?? modeller.FirstOrDefault(m => m == _ayarlar.SonModel)
-                            ?? modeller.FirstOrDefault(m => string.Equals(m, TercihEdilenModel, StringComparison.OrdinalIgnoreCase))
-                            ?? modeller.FirstOrDefault();
-            _modelKutusu.SelectedItem = secilecek;
-            _servis.Model = secilecek ?? "";
-        }
-        finally
-        {
-            _programatikSecim = false;
-        }
-        DurumSatiriniGuncelle();
+        var secilecek = modeller.FirstOrDefault(m => m == onceki)
+                        ?? modeller.FirstOrDefault(m => m == _ayarlar.SonModel)
+                        ?? modeller.FirstOrDefault(m => string.Equals(m, TercihEdilenModel, StringComparison.OrdinalIgnoreCase))
+                        ?? modeller.FirstOrDefault();
+        ModelSec(secilecek, kaydet: false);
     }
 
-    private void ModelSecildi()
+    /// <summary>Seçicideki satırları güncel model listesi, ayrıntılar (boyut, aile) ve yüklü modellerle yeniden kurar.</summary>
+    private void ModelSeciciyiYenile()
     {
-        _servis.Model = _modelKutusu.SelectedItem as string ?? "";
+        _modelSecici.Ogeler = SecimOgeleri.ModelOgeleri(_modeller, _modelAyrintilari, _yukluModeller, Bulut, BulutSunucusu);
+    }
+
+    /// <summary>
+    /// Modeli seçer ve servise verir. <paramref name="kaydet"/> true ise (kullanıcı seçti, /model, sohbet açma)
+    /// bir sonraki açılışta da seçili gelsin diye ayarlara yazılır.
+    /// </summary>
+    private void ModelSec(string? model, bool kaydet)
+    {
+        _modelSecici.SeciliId = model;
+        _servis.Model = model ?? "";
         DurumSatiriniGuncelle();
-        if (_programatikSecim || _servis.Model.Length == 0) return;
-        // Kullanıcının seçtiği model bir sonraki açılışta da seçili gelsin.
+        if (!kaydet || _servis.Model.Length == 0) return;
         _ayarlar.SonModel = _servis.Model;
         AyarlariKaydet();
+    }
+
+    /// <summary>Rol ve model menülerinin altındaki eylemler.</summary>
+    private void MenuEylemi(string eylem)
+    {
+        switch (eylem)
+        {
+            case SecimOgeleri.OzelDuzenleId:
+                BeginInvoke(() => Calistir(() => AyarlariAc(talimataOdaklan: true)));
+                break;
+            case SecimOgeleri.ModelEkleId:
+                // İndirme uygulamadan yapılmaz (büyük dosya, ağ); nasıl yapılacağı kopyalanabilir bir bilgi balonuyla anlatılır.
+                _sohbet.BilgiEkle(SecimOgeleri.ModelEklemeIpucu(TercihEdilenModel));
+                break;
+            case SecimOgeleri.YenileId:
+                Calistir(ModelleriYukleAsync);
+                break;
+            case SecimOgeleri.BaglantiAyarlariId:
+                BeginInvoke(() => Calistir(() => AyarlariAc(bolum: AyarBolumu.Baglanti)));
+                break;
+        }
+    }
+
+    /// <summary>Menü fareyle kapandıysa odak mesaj kutusuna döner; klavyeyle kapandıysa seçici butonda kalır.</summary>
+    private void SeciciKapandi(bool klavyeyle)
+    {
+        if (!klavyeyle && !IsDisposed && !_bekliyor) _girdi.Kutu.Focus();
     }
 
     private void ModelYokHatasiGoster()
@@ -198,46 +224,37 @@ public sealed partial class MainForm
 
     // ---------------------------------------------------------------- Rol (persona)
 
-    /// <summary>Rol kutusunu hazır roller ve "Özel" rolle (ayarlardaki talimatla) doldurur.</summary>
-    private void PersonaKutusunuDoldur(string seciliId)
+    /// <summary>Hazır roller ve ayarlardaki talimatla kurulan "Özel" rol.</summary>
+    private readonly List<Persona> _personalar = new();
+
+    /// <summary>Seçicide seçili rol; bulunamazsa varsayılan rol.</summary>
+    private Persona SeciliPersona =>
+        _personalar.FirstOrDefault(p => p.Id == _personaSecici.SeciliId) ?? PersonaKatalogu.Varsayilan;
+
+    /// <summary>Rol seçicisini hazır roller ve "Özel" rolle (ayarlardaki talimatla) doldurur.</summary>
+    private void PersonaSecicisiniDoldur(string seciliId)
     {
-        _programatikSecim = true;
-        try
-        {
-            _personaKutusu.BeginUpdate();
-            _personaKutusu.Items.Clear();
-            foreach (var persona in PersonaKatalogu.Hazir) _personaKutusu.Items.Add(persona);
-            _personaKutusu.Items.Add(PersonaKatalogu.Ozel(_ayarlar.OzelTalimat));
-            _personaKutusu.EndUpdate();
-            _personaKutusu.SelectedItem = _personaKutusu.Items.Cast<Persona>().FirstOrDefault(p => p.Id == seciliId)
-                                          ?? PersonaKatalogu.Varsayilan;
-        }
-        finally
-        {
-            _programatikSecim = false;
-        }
+        _personalar.Clear();
+        _personalar.AddRange(PersonaKatalogu.Hazir);
+        var ozel = PersonaKatalogu.Ozel(_ayarlar.OzelTalimat);
+        _personalar.Add(ozel);
+        _personaSecici.Ogeler = SecimOgeleri.PersonaOgeleri(PersonaKatalogu.Hazir, ozel);
+        _personaSecici.SeciliId = _personalar.Any(p => p.Id == seciliId) ? seciliId : PersonaKatalogu.VarsayilanId;
         PersonaIpucunuGuncelle();
     }
 
     /// <summary>Kod içinden rol seçer (komut, sohbet açma). <paramref name="talimatiDegistir"/> false ise servisin talimatına dokunulmaz.</summary>
     private void PersonaSec(string personaId, bool kullaniciSecti, bool talimatiDegistir = true)
     {
-        var persona = _personaKutusu.Items.Cast<Persona>().FirstOrDefault(p => p.Id == personaId) ?? PersonaKatalogu.Varsayilan;
-        _programatikSecim = true;
-        try
-        {
-            _personaKutusu.SelectedItem = persona;
-        }
-        finally
-        {
-            _programatikSecim = false;
-        }
+        var persona = _personalar.FirstOrDefault(p => p.Id == personaId) ?? PersonaKatalogu.Varsayilan;
+        _personaSecici.SeciliId = persona.Id;
         PersonaUygula(persona, kullaniciSecti, talimatiDegistir);
     }
 
-    private void PersonaSecildi()
+    /// <summary>Kullanıcı rol menüsünden bir rol seçti.</summary>
+    private void PersonaSecildi(string personaId)
     {
-        if (_programatikSecim || _personaKutusu.SelectedItem is not Persona persona) return;
+        if (_personalar.FirstOrDefault(p => p.Id == personaId) is not { } persona) return;
         PersonaUygula(persona, kullaniciSecti: true, talimatiDegistir: true);
     }
 
@@ -250,16 +267,17 @@ public sealed partial class MainForm
         PersonaIpucunuGuncelle();
         DurumSatiriniGuncelle();
 
-        // "Özel" rol talimatsız işe yaramaz; kullanıcı kutudan seçtiyse talimatı yazması için Ayarlar açılır.
+        // "Özel" rol talimatsız işe yaramaz; kullanıcı menüden seçtiyse talimatı yazması için Ayarlar açılır.
         if (kullaniciSecti && persona.Id == PersonaKatalogu.OzelId && string.IsNullOrWhiteSpace(persona.SistemTalimati))
             BeginInvoke(() => Calistir(() => AyarlariAc(talimataOdaklan: true)));
     }
 
     private void PersonaIpucunuGuncelle()
     {
-        if (_personaKutusu.SelectedItem is Persona persona)
-            _ipucu.SetToolTip(_personaKutusu, $"{persona.Ad}: {persona.Aciklama}");
+        var persona = SeciliPersona;
+        _ipucu.SetToolTip(_personaSecici, $"Rol: {SecimOgeleri.PersonaAdi(persona)}\n{persona.Aciklama}");
     }
+
 
     // ---------------------------------------------------------------- Ayarlar ve tema
 
@@ -279,7 +297,7 @@ public sealed partial class MainForm
         if (_bekliyor) return;
         // Açık sohbet kaydedilsin ki "Kayıtlı sohbetler" sayısı ve dışa aktarma onu da içersin.
         OtomatikKaydet();
-        var modeller = _modelKutusu.Items.Cast<string>().ToList();
+        var modeller = _modeller.ToList();
         Ayarlar? yeni;
         using (var pencere = AyarlarPenceresiOlustur(modeller))
         {
@@ -297,7 +315,7 @@ public sealed partial class MainForm
 
     /// <summary>Ayarlar penceresini ana pencereye bağlı olarak (tema önizleme, tüm sohbetleri silme) oluşturur.</summary>
     internal AyarlarFormu AyarlarPenceresiOlustur(IReadOnlyList<string>? modeller = null) =>
-        new(_ayarlar, modeller ?? _modelKutusu.Items.Cast<string>().ToList(), _klasor)
+        new(_ayarlar, modeller ?? _modeller.ToList(), _klasor)
         {
             TemaOnizle = koyu => Calistir(() => TemayiUygula(koyu, kaydet: false)),
             TumSohbetleriSil = TumSohbetleriSil,
@@ -325,14 +343,14 @@ public sealed partial class MainForm
         _servis.Sicaklik = _ayarlar.Sicaklik;
         _servis.BaglamMesajSiniri = _ayarlar.BaglamMesajSiniri;
 
-        // Özel rolün talimatı değişmiş olabilir: kutu yeniden doldurulur, seçili rol yeniden uygulanır.
-        var secili = (_personaKutusu.SelectedItem as Persona)?.Id ?? PersonaKatalogu.VarsayilanId;
-        PersonaKutusunuDoldur(secili);
-        if (_personaKutusu.SelectedItem is Persona persona) PersonaUygula(persona, kullaniciSecti: false, talimatiDegistir: true);
+        // Özel rolün talimatı değişmiş olabilir: seçici yeniden doldurulur, seçili rol yeniden uygulanır.
+        var secili = _personaSecici.SeciliId ?? PersonaKatalogu.VarsayilanId;
+        PersonaSecicisiniDoldur(secili);
+        PersonaUygula(SeciliPersona, kullaniciSecti: false, talimatiDegistir: true);
 
         // Varsayılan model değiştirildiyse hemen seçilir.
-        if (_ayarlar.SonModel != eskiModel && _modelKutusu.Items.Contains(_ayarlar.SonModel))
-            _modelKutusu.SelectedItem = _ayarlar.SonModel;
+        if (_ayarlar.SonModel != eskiModel && _modeller.Contains(_ayarlar.SonModel))
+            ModelSec(_ayarlar.SonModel, kaydet: false);
 
         TemayiUygula(_ayarlar.KoyuMu(SistemTemasi.KoyuMu()));
         KodPaneliAyariniUygula();

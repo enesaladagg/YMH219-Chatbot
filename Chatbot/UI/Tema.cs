@@ -108,6 +108,12 @@ internal static class Tema
         public const int XL = 24;
     }
 
+    /// <summary>Mesaj balonunun altındaki küçük kare simge butonlarının kenarı (96 DPI'da piksel).</summary>
+    public const int KucukButonBoyu = 28;
+
+    /// <summary>Küçük simge butonlarındaki simgenin boyutu (punto).</summary>
+    public const float KucukSimgeBoyutu = 10F;
+
     /// <summary>Köşe yarıçapları: küçük öğeler 6, butonlar ve kutular 8, balonlar 14.</summary>
     public static class Yaricap
     {
@@ -125,6 +131,8 @@ internal static class Tema
     public static readonly Font CokKucuk = new("Segoe UI", 8.25F);
     public static readonly Font KucukEgik = new("Segoe UI", 8.25F, FontStyle.Italic);
     public static readonly Font Kalin = new("Segoe UI Semibold", 10F);
+    /// <summary>Küçük ama vurgulu yazı: üst çubuktaki seçici butonlar ve açılır menüdeki öğe adları.</summary>
+    public static readonly Font KucukKalin = new("Segoe UI Semibold", 9F);
     public static readonly Font Baslik = new("Segoe UI Semibold", 14F);
     public static readonly Font BosDurumBaslik = new("Segoe UI Semibold", 15F);
 
@@ -151,16 +159,20 @@ internal static class Tema
     /// </summary>
     public static Font SimgeFontu(float boyut)
     {
-        if (SimgeFontlari.TryGetValue(boyut, out var font)) return font;
-        font = new Font("Segoe Fluent Icons", boyut);
-        if (font.Name != "Segoe Fluent Icons")
+        // Kilit: testler birden çok iş parçacığında aynı anda kontrol oluşturabilir; sözlük eşzamanlı yazmaya dayanıklı değildir.
+        lock (SimgeFontlari)
         {
-            // Yüklü olmayan yazı tipi istenince .NET sessizce başkasına düşer; bu yüzden adı denetlenir.
-            font.Dispose();
-            font = new Font("Segoe MDL2 Assets", boyut);
+            if (SimgeFontlari.TryGetValue(boyut, out var font)) return font;
+            font = new Font("Segoe Fluent Icons", boyut);
+            if (font.Name != "Segoe Fluent Icons")
+            {
+                // Yüklü olmayan yazı tipi istenince .NET sessizce başkasına düşer; bu yüzden adı denetlenir.
+                font.Dispose();
+                font = new Font("Segoe MDL2 Assets", boyut);
+            }
+            SimgeFontlari[boyut] = font;
+            return font;
         }
-        SimgeFontlari[boyut] = font;
-        return font;
     }
 
     private static Color Sec(int koyu, int acik) => Color.FromArgb(unchecked((int)0xFF000000) | (Koyu ? koyu : acik));
@@ -250,6 +262,33 @@ internal static class Tema
         yol.AddArc(alan.X, alan.Bottom - cap, cap, cap, 90, 90);
         yol.CloseFigure();
         return yol;
+    }
+
+    /// <summary>
+    /// Yumuşak renkli, köşeleri yuvarlak küçük bir kare içinde tek renkli simge çizer (rol/model menüsü, Ayarlar'daki
+    /// roller). Böylece tüm simgeler aynı biçimde görünür. <paramref name="kenar"/> verilirse ince bir çerçeve de çizilir.
+    /// </summary>
+    public static void SimgeKaresiCiz(Graphics g, RectangleF alan, string simge, float simgeBoyutu, Color zemin, Color simgeRengi,
+        float yaricap, Color? kenar = null)
+    {
+        var eski = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var yol = Yuvarlak(alan, yaricap))
+        {
+            using var firca = new SolidBrush(zemin);
+            g.FillPath(firca, yol);
+            if (kenar is { } k)
+            {
+                using var kalem = new Pen(k);
+                g.DrawPath(kalem, yol);
+            }
+        }
+        g.SmoothingMode = eski;
+        // Simge yazı tipinin karakterleri satır kutusunun üst yarısına yakın durur; ortalı görünsün diye 1 px aşağı alınır.
+        var kutu = Rectangle.Round(alan);
+        kutu.Offset(0, 1);
+        TextRenderer.DrawText(g, simge, SimgeFontu(simgeBoyutu), kutu, simgeRengi,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
     }
 
     /// <summary>

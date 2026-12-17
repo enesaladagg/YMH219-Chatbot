@@ -54,9 +54,9 @@ public sealed partial class MainForm
 
         if (!string.IsNullOrWhiteSpace(sohbet.Model) && sohbet.Model != _servis.Model)
         {
-            var model = _modelKutusu.Items.Cast<string>().FirstOrDefault(m => m == sohbet.Model);
+            var model = _modeller.FirstOrDefault(m => m == sohbet.Model);
             if (model is not null)
-                _modelKutusu.SelectedItem = model;
+                ModelSec(model, kaydet: true);
             else
                 _sohbet.BilgiEkle($"Bu sohbet \"{sohbet.Model}\" modeliyle yapılmıştı; o model şu an listede yok, {ModelAdi()} kullanılacak.");
         }

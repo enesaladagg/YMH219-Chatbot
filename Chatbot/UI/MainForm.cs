@@ -34,8 +34,8 @@ public sealed partial class MainForm : Form, IBildirimAlani
     private readonly BaglantiGostergesi _durum = new();
     private readonly Label _baslik = new() { Text = "Sohbet Asistanı", AutoSize = true };
     private readonly UygulamaLogosu _logo = new();
-    private readonly TemaKutusu _personaKutusu = new();
-    private readonly TemaKutusu _modelKutusu = new();
+    private readonly SeciciButonu _personaSecici = new("Rol seç") { MenuGenisligi = 380 };
+    private readonly SeciciButonu _modelSecici = new("Model seç") { MenuGenisligi = 340, BosMetin = "Model yok" };
     private readonly AnimasyonluButon _panelButonu = new(ButonTuru.Simge, simge: Simgeler.Menu);
     private readonly AnimasyonluButon _yenile = new(ButonTuru.Simge, simge: Simgeler.Yenile);
     private readonly AnimasyonluButon _temizle = new(ButonTuru.Simge, simge: Simgeler.Sil);
@@ -85,7 +85,7 @@ public sealed partial class MainForm : Form, IBildirimAlani
         ArayuzuKur();
         OlaylariBagla();
         KodPaneliniBagla();
-        PersonaKutusunuDoldur(persona.Id);
+        PersonaSecicisiniDoldur(persona.Id);
         SohbetListesiniYenile();
         BosAciklamayiGuncelle();
         // Dar pencerede sohbet alanına yer kalsın diye sol panel kapalı başlar.
@@ -135,14 +135,12 @@ public sealed partial class MainForm : Form, IBildirimAlani
         _durum.Anchor = AnchorStyles.Left;
         _durum.Margin = Padding.Empty;
 
-        KutuBicimle(_personaKutusu, 170);
-        _personaKutusu.Margin = new Padding(Px(12), 0, Px(8), 0);
-        KutuBicimle(_modelKutusu, 170);
-        _modelKutusu.Rozet = oge => _modelRozetleri.GetValueOrDefault(oge as string ?? "");
-        _modelKutusu.Margin = new Padding(0, 0, Px(6), 0);
+        _personaSecici.Anchor = _modelSecici.Anchor = AnchorStyles.Left;
+        _personaSecici.Margin = new Padding(Px(Tema.Bosluk.M), 0, Px(Tema.Bosluk.S), 0);
+        _modelSecici.Margin = new Padding(0, 0, Px(Tema.Bosluk.S), 0);
 
         _panelButonu.Anchor = AnchorStyles.Left;
-        _ipucu.SetToolTip(_modelKutusu, "Yanıt üretecek model");
+        _ipucu.SetToolTip(_modelSecici, "Yanıt üretecek model (Tab ile odaklanıp Enter'a basarak da açılır)");
         SimgeIpucu(_panelButonu, "Sohbetler panelini aç/kapat", "Ctrl+B");
         SimgeIpucu(_yenile, "Bağlantıyı ve model listesini yeniden denetle", "F5");
         SimgeIpucu(_temizle, "Bu sohbetin mesajlarını sil", "Ctrl+L");
@@ -151,7 +149,7 @@ public sealed partial class MainForm : Form, IBildirimAlani
         // Sıra: ☰ · logo · başlık · bağlantı hapı · (boşluk) · rol · model · butonlar.
         // Boşluk sütunu kalan yeri doldurur; diğerleri içerikleri kadar yer kaplar.
         var bosluk = new Panel { Margin = Padding.Empty, Width = 0 };
-        var dizi = new Control[] { _panelButonu, _logo, _baslik, _durum, bosluk, _personaKutusu, _modelKutusu, _yenile, _temizle, _ayarlarButonu };
+        var dizi = new Control[] { _panelButonu, _logo, _baslik, _durum, bosluk, _personaSecici, _modelSecici, _yenile, _temizle, _ayarlarButonu };
         var tablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = dizi.Length, RowCount = 1 };
         for (var i = 0; i < dizi.Length; i++)
         {
@@ -179,17 +177,6 @@ public sealed partial class MainForm : Form, IBildirimAlani
         buton.AccessibleName = aciklama;
     }
 
-    private void KutuBicimle(ComboBox kutu, int genislik)
-    {
-        kutu.DropDownStyle = ComboBoxStyle.DropDownList;
-        kutu.FlatStyle = FlatStyle.Flat;
-        kutu.Font = Tema.Govde;
-        kutu.Width = Px(genislik);
-        kutu.DropDownWidth = Px(280);
-        kutu.Anchor = AnchorStyles.Left;
-        Tema.Rol(kutu, TemaRolu.Girdi);
-    }
-
     private static Panel AyiriciCizgi(DockStyle yer) => Tema.Rol(new Panel { Dock = yer, Height = 1 }, TemaRolu.Cizgi);
 
     // ---------------------------------------------------------------- Olaylar
@@ -215,13 +202,18 @@ public sealed partial class MainForm : Form, IBildirimAlani
         _durum.Click += (_, _) => Calistir(BaglantiKartiniAc);
         _temizle.Click += (_, _) => Calistir(SohbetiTemizle);
         _ayarlarButonu.Click += (_, _) => Calistir(() => AyarlariAc());
-        _modelKutusu.SelectedIndexChanged += (_, _) => Calistir(ModelSecildi);
-        _personaKutusu.SelectedIndexChanged += (_, _) => Calistir(PersonaSecildi);
+        _modelSecici.Secildi += (_, oge) => Calistir(() => ModelSec(oge.Id, kaydet: true));
+        _modelSecici.EylemSecildi += (_, oge) => Calistir(() => MenuEylemi(oge.Id));
+        _modelSecici.MenuKapandi += (_, klavyeyle) => SeciciKapandi(klavyeyle);
+        _personaSecici.Secildi += (_, oge) => Calistir(() => PersonaSecildi(oge.Id));
+        _personaSecici.EylemSecildi += (_, oge) => Calistir(() => MenuEylemi(oge.Id));
+        _personaSecici.MenuKapandi += (_, klavyeyle) => SeciciKapandi(klavyeyle);
 
         _girdi.GonderIstendi += (_, _) => Calistir(GirdiyiIsleAsync);
         _girdi.DurdurIstendi += (_, _) => Calistir(Durdur);
         _sohbet.YenidenUretIstendi += (_, _) => Calistir(YenidenUretAsync);
-        _sohbet.OneriSecildi += (_, oneri) => Calistir(() => OneriUygula(oneri));
+        _sohbet.OneriSecildi += (_, oneri) => Calistir(() => MetniKutuyaAl(oneri.Metin));
+        _sohbet.DuzenleIstendi += (_, metin) => Calistir(() => MetniKutuyaAl(metin));
 
         _liste.YeniIstendi += (_, _) => Calistir(YeniSohbet);
         _liste.AcIstendi += (_, id) => Calistir(() => SohbetiAc(id));
@@ -242,13 +234,8 @@ public sealed partial class MainForm : Form, IBildirimAlani
         DurumSatiriniGuncelle();
     }
 
-    /// <summary>Odaktaki kontrol Esc'yi kendisi işliyorsa true: metin içeren arama kutusu veya açık bir açılır liste.</summary>
-    private bool EscOdaktakiKontrolunMu()
-    {
-        Control? odak = ActiveControl;
-        while (odak is ContainerControl kap && kap.ActiveControl is not null) odak = kap.ActiveControl;
-        return odak is ComboBox { DroppedDown: true } || _liste.AramaEscIsleyecek;
-    }
+    /// <summary>Odaktaki kontrol Esc'yi kendisi işliyorsa true: metin içeren arama kutusu.</summary>
+    private bool EscOdaktakiKontrolunMu() => _liste.AramaEscIsleyecek;
 
     /// <summary>Klavye kısayolları. Metin kutusu odaktayken de çalışsınlar diye formda yakalanır.</summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -299,13 +286,13 @@ public sealed partial class MainForm : Form, IBildirimAlani
     }
 
     /// <summary>
-    /// Boş ekrandaki bir öneri çipine tıklandı: metin mesaj kutusuna yazılır ve imleç sona konur.
+    /// Metni mesaj kutusuna yazar ve imleci sona koyar (boş ekrandaki öneri çipi veya bir mesajın "Düzenle" butonu).
     /// Hemen gönderilmez; kullanıcı metni düzenleyip (ya da devamını yazıp) Enter'a basar.
     /// </summary>
-    private void OneriUygula(Oneri oneri)
+    private void MetniKutuyaAl(string metin)
     {
         if (_bekliyor) return;
-        _girdi.Kutu.Text = oneri.Metin;
+        _girdi.Kutu.Text = metin;
         _girdi.Kutu.SelectionStart = _girdi.Kutu.TextLength;
         _girdi.Kutu.Focus();
     }
@@ -321,8 +308,9 @@ public sealed partial class MainForm : Form, IBildirimAlani
         _baslik.Visible = ClientSize.Width >= Px(980);
         _logo.Visible = ClientSize.Width >= Px(700);
         _durum.Kisa = ClientSize.Width < Px(860);
-        var kutuGenisligi = Px(ClientSize.Width >= Px(760) ? 170 : 130);
-        if (_personaKutusu.Width != kutuGenisligi) _personaKutusu.Width = _modelKutusu.Width = kutuGenisligi;
+        // Seçiciler içeriklerine göre genişler; dar pencerede en fazla genişlikleri küçülür ve adlar "…" ile kısalır.
+        var enFazla = Px(ClientSize.Width >= Px(980) ? 220 : ClientSize.Width >= Px(760) ? 180 : 150);
+        _personaSecici.EnFazlaGenislik = _modelSecici.EnFazlaGenislik = enFazla;
     }
 
     // ---------------------------------------------------------------- Hata güvenliği
@@ -371,8 +359,9 @@ public sealed partial class MainForm : Form, IBildirimAlani
         _temizle.Enabled = serbest;
         _ayarlarButonu.Enabled = serbest;
         _yenile.Enabled = serbest && !_modellerYukleniyor;
-        _modelKutusu.Enabled = serbest && !_modellerYukleniyor && _modelKutusu.Items.Count > 0;
-        _personaKutusu.Enabled = serbest;
+        _modelSecici.Enabled = serbest && !_modellerYukleniyor && _modeller.Count > 0;
+        _modelSecici.BosMetin = _modellerYukleniyor ? "Yükleniyor…" : "Model yok";
+        _personaSecici.Enabled = serbest;
         _liste.Enabled = serbest;
         DurumSatiriniGuncelle();
     }
@@ -381,7 +370,7 @@ public sealed partial class MainForm : Form, IBildirimAlani
     private void DurumSatiriniGuncelle()
     {
         var model = string.IsNullOrWhiteSpace(_servis.Model) ? "model seçilmedi" : _servis.Model;
-        var persona = (_personaKutusu.SelectedItem as Persona)?.Ad ?? "";
+        var persona = SecimOgeleri.PersonaAdi(SeciliPersona);
         var baglam = _servis.Gecmis.Count == 0
             ? 0
             : BaglamYoneticisi.Kirp(_servis.Gecmis, _servis.BaglamMesajSiniri, _servis.BaglamKarakterSiniri).Count;

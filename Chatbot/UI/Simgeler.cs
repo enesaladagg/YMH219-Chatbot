@@ -46,9 +46,12 @@ internal static class Simgeler
     public const string Gunes = "\uE706";
     public const string Ay = "\uE708";
     public const string Asagi = "\uE70D";
+    public const string Yukari = "\uE70E";
     public const string Kalkan = "\uEA18";
     public const string Hiz = "\uEC4A";            // şimşek
     public const string Baglanti2 = "\uE71B";      // zincir (bağlantı/link)
     public const string Klavye = "\uE765";
     public const string Yildiz = "\uE734";
+    public const string Liste = "\uE8FD";          // madde işaretli liste
+    public const string Eksi = "\uE738";
 }
