@@ -48,6 +48,7 @@ public class EkranGoruntuleri
         {
             StartPosition = FormStartPosition.Manual,
             Location = new Point(-4000, -4000),
+            ClientSize = new Size(1280, 780),
             ShowInTaskbar = false,
             OnayIste = (_, _) => true
         };
@@ -56,13 +57,24 @@ public class EkranGoruntuleri
         async Task Senaryo()
         {
             await Cagir(form, "ModelleriYukleAsync");
-            Cagir(form, "PersonaSec", "ntp-ders", true, true);
+            Cagir(form, "PersonaSec", "genel", true, true);
 
-            // Boş sohbet: karşılama ve öneri çipleri.
+            // Boş sohbet: karşılama ve (sabit tohumla seçilen) öneri çipleri.
+            var sohbet = Alan(form, "_sohbet")!;
+            sohbet.GetType().GetProperty("Rastgele", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(sohbet, new Random(2));
+            Cagir(sohbet, "CipleriKaristir");
             await Cek(form, hedef, "bos-ekran");
 
-            await Gonder(form, "C#'ta kapsülleme nedir? İki cümleyle açıkla.");
-            await Gonder(form, "Az önce anlattığını bir Ogrenci sınıfında göster. En fazla 8 satır kod yaz, açıklama ekleme.");
+            // Kod + açıklama isteyen genel bir soru. Yanıt akarken kod paneli kendiliğinden açılır ve kod canlı büyür;
+            // bu an "kod-paneli" olarak yakalanır.
+            SetGirdi(form, "Python'da bir listedeki tekrar eden elemanları kaldıran bir fonksiyon yaz ve kısaca açıkla.");
+            var ilkYanit = (Task)Cagir(form, "GirdiyiIsleAsync");
+            await KodYazilirkenBekle(form, ilkYanit);
+            await Cek(form, hedef, "kod-paneli");
+            await ilkYanit;
+
+            // Bağlamı gösteren ikinci soru: "bu fonksiyon" önceki yanıta atıf yapar.
+            await Gonder(form, "Bu fonksiyonu elemanların ilk görülme sırasını koruyacak şekilde daha kısa yazabilir misin?");
             UsteKaydir(form);
             await Cek(form, hedef, "sohbet-acik-tema");
 
@@ -117,6 +129,20 @@ public class EkranGoruntuleri
     {
         SetGirdi(form, metin);
         await Cagir(form, "GirdiyiIsleAsync");
+    }
+
+    /// <summary>Kod paneli açılıp içinde birkaç satır kod görünene kadar (en fazla yanıt bitene kadar) bekler.</summary>
+    private static async Task KodYazilirkenBekle(MainForm form, Task yanit)
+    {
+        var panel = Alan(form, "_kodPaneli")!;
+        var govde = panel.GetType().GetProperty("Govde", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        for (var i = 0; i < 600 && !yanit.IsCompleted; i++)
+        {
+            var acik = (bool)panel.GetType().GetProperty("Acik")!.GetValue(panel)!;
+            var satir = (int)govde.PropertyType.GetProperty("SatirSayisi")!.GetValue(govde.GetValue(panel))!;
+            if (acik && satir >= 4) return;
+            await Task.Delay(50);
+        }
     }
 
     private static void UsteKaydir(MainForm form)

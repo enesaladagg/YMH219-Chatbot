@@ -3,6 +3,7 @@
 **Öğrenci:** Enes ALADAĞ  ·  **Öğrenci No:** 250541128
 
 Bir büyük dil modeline (LLM) bağlanıp kullanıcıyla sohbet eden masaüstü uygulaması (C# / .NET 8, Windows Forms).
+Uygulama yalnızca ders için değil, **genel amaçlı bir asistandır**: yazı ve e-posta, kod, ders konuları, planlama, çeviri, matematik veya günlük sorular — aklınıza gelen her şeyi sorabilirsiniz.
 Varsayılan olarak bilgisayarda çalışan **Ollama** kullanılır (ücretsiz, internet ve API anahtarı gerekmez).
 İstenirse Ayarlar'dan OpenAI uyumlu bir **bulut API** (Groq, Gemini, OpenRouter…) seçilebilir.
 İstekler `HttpClient` ile asenkron gönderilir, JSON `System.Text.Json` ile hazırlanıp çözülür. Konuşma geçmişi bir koleksiyonda tutulur ve her istekte modele gönderildiği için bot önceki mesajları hatırlar.
@@ -38,19 +39,19 @@ Geliştirme ve ekran görüntüleri **Ollama + qwen2.5:3b** ile yapılmıştır.
 **Ek olarak eklenenler**
 - **Akışlı yanıt (streaming):** yanıt model ürettikçe ekranda yazılır; **Durdur** düğmesi veya `Esc` ile kesilebilir, gelen kısım "(yanıt durduruldu)" notuyla saklanır
 - Her yanıtın altında saat, **Kopyala** ve son yanıtta **Yeniden üret**
-- **Kod blokları:** modelin yazdığı ` ``` ` blokları eş aralıklı yazı tipiyle ayrı bir kutuda, dil etiketi ve **Kodu kopyala** bağlantısıyla gösterilir; yanıt akarken de kutu canlı büyür
+- **Kod paneli (Claude tarzı):** yanıttaki 4 satırdan uzun kodlar sohbette küçük bir kart olarak görünür, kodun kendisi sağdaki panelde satır numaralarıyla açılır; yazı sohbette, kod panelde kalır. Yanıt akarken panel kendiliğinden açılır ve kod canlı büyür. Panelde **Kopyala**, dile göre uzantı öneren **Farklı kaydet…** (python → .py, csharp → .cs) ve birden çok kod varsa ‹ 1/3 › geçişi bulunur; panelin genişliği sol kenarından sürüklenerek ayarlanır ve hatırlanır. Kısa kodlar sohbetin içinde eş aralıklı bir kutuda kalır
 - **Sohbetlerde arama:** yan paneldeki "Sohbetlerde ara…" kutusu (`Ctrl+F`) kayıtlı sohbetleri başlığa ve mesaj içeriğine göre yazarken süzer; büyük/küçük harf ve Türkçe karakterler önemsenmez ("ogrenci" → "Öğrenci"), birden çok sözcük yazılırsa hepsi aranır, bulunan yerin kısa alıntısı listede gösterilir
 - **Sohbet komutları:** `/yardim`, `/temizle`, `/yeni`, `/model`, `/rol`, `/sicaklik`, `/kaydet`, `/disaaktar`, `/tekrar`; yanlış yazılan komut için öneri ("/temzle" → "/temizle?")
 - **Bağlam yönetimi:** modele en fazla N mesaj (varsayılan 20) ve belirli bir karakter sınırı gönderilir; dışarıda kalan eski mesaj sayısı durum satırında gösterilir
-- **Ayarlar penceresi:** sağlayıcı (Ollama / bulut), adresler, API anahtarı, sıcaklık (yaratıcılık), bağlam sınırı, akış açık/kapalı, koyu tema, özel rol talimatı ve **Bağlantıyı sına**
+- **Ayarlar penceresi:** sağlayıcı (Ollama / bulut), adresler, API anahtarı, sıcaklık (yaratıcılık), bağlam sınırı, akış açık/kapalı, koyu tema, **uzun kodu yan panelde göster** (kapatılırsa kod sohbetin içinde gösterilir), özel rol talimatı ve **Bağlantıyı sına**
 - **Açık / koyu tema** (çalışırken değişir), bağlantı durumu göstergesi, pencere boyutunun hatırlanması
 - Ayrıntılı hata sınıflandırması: bağlantı yok, zaman aşımı, model bulunamadı, geçersiz anahtar, istek sınırı, sunucu hatası, bozuk yanıt
-- 384 otomatik test (xUnit); sahte HTTP sunucusuyla Ollama'sız çalışır, Ollama açıksa gerçek modelle uçtan uca testler de çalışır
+- 464 otomatik test (xUnit); sahte HTTP sunucusuyla Ollama'sız çalışır, Ollama açıksa gerçek modelle uçtan uca testler de çalışır
 
 **Arayüz ve animasyonlar**
 - **Animasyonlu butonlar:** üzerine gelince yumuşak renk geçişi, basınca hafif içe çökme, birincil butonlarda tıklanan noktadan yayılan dalga, klavyeyle gezinirken görünür odak halkası; iki temada da okunabilen pasif görünüm
 - **Gönder / Durdur:** yanıt beklenirken buton renk geçişiyle kırmızı "Durdur"a dönüşür, çevresinde dönen halka yanıtın sürdüğünü gösterir
-- **Karşılama ekranı:** boş sohbette tek tıkla başlanabilen öneri çipleri ("Kapsüllemeyi örnekle açıkla", "Bu kodu incele", "Bir metni özetle", "Sınav için bana soru sor")
+- **Karşılama ekranı:** boş sohbette yazı, kod, öğrenme, planlama, çeviri, matematik ve günlük hayat gibi farklı konulardan her seferinde rastgele seçilen öneri çipleri; tıklayınca metin mesaj kutusuna yazılır, düzenleyip gönderebilirsiniz
 - Yeni mesajlar kısa bir kayarak belirme animasyonuyla gelir (kayıtlı sohbet açılırken ve akış sırasında yapılmaz)
 - Sohbetler paneli kayarak açılır/kapanır (☰ veya `Ctrl+B`); açık sohbetin solunda vurgu çubuğu görünür
 - "Panoya kopyalandı", "Sohbet kaydedildi" gibi geri bildirimler pencerenin altında beliren ve kendiliğinden sönen bildirimle gösterilir
@@ -59,6 +60,8 @@ Geliştirme ve ekran görüntüleri **Ollama + qwen2.5:3b** ile yapılmıştır.
 - Tutarlı tasarım: 4/8/12/16/24 boşluk ölçeği, ortak köşe yarıçapları, yazı tipi hiyerarşisi; tüm simge butonlarında kısayol ipuçları
 
 ## Ekran Görüntüleri
+
+![Kod paneli](docs/screenshots/kod-paneli.png)
 
 ![Karşılama ekranı](docs/screenshots/bos-ekran.png)
 
@@ -138,7 +141,7 @@ dotnet test
 | Kısayol | İşlem |
 |---|---|
 | `Enter` / `Shift+Enter` | Gönder / yeni satır |
-| `Esc` | Yanıtı durdur |
+| `Esc` | Yanıtı durdur; yanıt yazılmıyorsa kod panelini kapatır |
 | `Ctrl+N` | Yeni sohbet |
 | `Ctrl+L` | Geçmişi temizle |
 | `Ctrl+T` | Açık / koyu tema |
@@ -146,6 +149,7 @@ dotnet test
 | `Ctrl+B` | Sohbetler panelini aç / kapat |
 | `F5` | Bağlantıyı ve model listesini yenile |
 | `Ctrl+,` | Ayarlar |
+| `Ctrl+K` | Kod panelini aç / kapat |
 
 | Komut | İşlem |
 |---|---|
@@ -175,12 +179,13 @@ Chatbot/
 │  ├─ SohbetDeposu.cs, SohbetAktarici.cs, SohbetOturumu.cs  Kayıt, dışa/içe aktarma, açık sohbet
 │  ├─ AyarDeposu.cs, JsonDosyasi.cs, UygulamaKlasoru.cs    Ayarlar ve güvenli JSON yazma
 │  ├─ PersonaKatalogu.cs, KomutIsleyici.cs                 Roller ve /komutlar
-│  ├─ MarkdownAyristirici.cs, SohbetArayici.cs            Kod bloklarını ayırma, sohbetlerde arama
+│  ├─ MarkdownAyristirici.cs, KodBilgisi.cs               Kod bloklarını ayırma, başlık/uzantı bilgisi
+│  ├─ SohbetArayici.cs, OneriKatalogu.cs                  Sohbetlerde arama, karşılama önerileri
 │  └─ ApiAnahtariOkuyucu.cs, SaglayiciFabrikasi.cs        Anahtarın bulunması, sağlayıcı seçimi
 └─ UI/
-   ├─ MainForm*.cs            Ana pencere (partial: gönderim, komutlar, sohbetler, ayarlar)
+   ├─ MainForm*.cs            Ana pencere (partial: gönderim, komutlar, sohbetler, ayarlar, kod paneli)
    ├─ Animasyonlar/          Ortak zamanlayıcı (Animator), yumuşatma eğrileri, animasyonlu değerler
-   ├─ Controls/               Animasyonlu buton, Gönder/Durdur, mesaj balonu, kod kutusu, sohbet paneli, bildirim…
+   ├─ Controls/               Animasyonlu buton, Gönder/Durdur, mesaj balonu, kod kartı ve kod paneli, sohbet paneli, bildirim…
    ├─ Dialogs/                Ayarlar ve metin girişi pencereleri
    └─ Tema.cs                 Açık/koyu renkler ve ölçekleme
 Chatbot.Tests/                xUnit testleri, sahte sağlayıcı ve sahte HTTP sunucusu
