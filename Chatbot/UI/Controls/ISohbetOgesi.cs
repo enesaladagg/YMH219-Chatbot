@@ -23,4 +23,7 @@ internal interface ISohbetOgesi
 
     /// <summary>Öğe, verilen en büyük genişliği aşmayacak şekilde kendi boyutunu hesaplar.</summary>
     void Boyutla(int enFazlaGenislik);
+
+    /// <summary>Öğeyi kısa bir kayarak-belirme animasyonuyla gösterir (bkz. <see cref="GirisAnimasyonu"/>).</summary>
+    void GirisOynat();
 }

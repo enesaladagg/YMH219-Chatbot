@@ -38,6 +38,7 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
     private int _balonYuksekligi;
     private bool _uzerinde;
     private bool _sonYanit;
+    private readonly GirisAnimasyonu _giris;
 
     /// <summary>Balonun gösterdiği geçmiş mesajı; hata balonlarında ve canlı (akan) balonda null'dır.</summary>
     public Mesaj? Mesaj { get; }
@@ -64,13 +65,14 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
         {
             _kopyala = BaglantiOlustur(KopyalaYazisi);
             // Balonun tamamı, Markdown işaretleriyle birlikte asıl hâliyle kopyalanır.
-            _kopyala.LinkClicked += (_, _) => PanoYardimcisi.Kopyala(_kopyala, mesaj.Icerik, KopyalaYazisi);
+            _kopyala.LinkClicked += (_, _) => PanoYardimcisi.Kopyala(_kopyala, mesaj.Icerik);
             _yenidenUret = BaglantiOlustur("Yeniden üret");
             _yenidenUret.LinkClicked += (_, _) => YenidenUretIstendi?.Invoke(this, EventArgs.Empty);
         }
 
         // Fare balonun veya içindeki kontrollerin üzerine gelince bağlantılar görünür.
         FareyiIzle(this);
+        _giris = new GirisAnimasyonu(this, bitti: BaglantilariGuncelle);
 
         MetniGuncelle(metin);
         TemaUygula();
@@ -170,6 +172,8 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
         Controls.Add(yeni);
         RenkleriUygula(yeni);
     }
+
+    public void GirisOynat() => _giris.Baslat();
 
     public void TemaUygula()
     {
@@ -367,11 +371,12 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        if (_giris.Ciz(g)) return;
         g.Clear(BackColor);
         g.SmoothingMode = SmoothingMode.AntiAlias;
 
         var alan = new RectangleF(BalonX + 0.5f, 0.5f, _balonGenisligi - 1.5f, _balonYuksekligi - 1.5f);
-        using (var yol = Tema.Yuvarlak(alan, Tema.Px(this, 14)))
+        using (var yol = Tema.Yuvarlak(alan, Tema.Px(this, Tema.Yaricap.Buyuk)))
         {
             using var firca = new SolidBrush(DolguRengi);
             g.FillPath(firca, yol);

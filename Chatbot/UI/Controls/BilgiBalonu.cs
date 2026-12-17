@@ -11,6 +11,7 @@ internal sealed class BilgiBalonu : Control, ISohbetOgesi, ITemaUyumlu
     private const TextFormatFlags Bicim = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.TextBoxControl;
 
     private int _sonEnFazlaGenislik = -1;
+    private readonly GirisAnimasyonu _giris;
 
     public BilgiBalonu(string metin)
     {
@@ -18,8 +19,11 @@ internal sealed class BilgiBalonu : Control, ISohbetOgesi, ITemaUyumlu
                  | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         Text = metin;
         Font = Tema.Kucuk;
+        _giris = new GirisAnimasyonu(this);
         TemaUygula();
     }
+
+    public void GirisOynat() => _giris.Baslat();
 
     public OgeHizasi Hiza => OgeHizasi.Orta;
 
@@ -45,6 +49,7 @@ internal sealed class BilgiBalonu : Control, ISohbetOgesi, ITemaUyumlu
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        if (_giris.Ciz(g)) return;
         g.Clear(BackColor);
         g.SmoothingMode = SmoothingMode.AntiAlias;
 
