@@ -1,0 +1,187 @@
+# YMH219-Chatbot — Sohbet Asistanı
+
+**Öğrenci:** Enes ALADAĞ  ·  **Öğrenci No:** 250541128
+
+Bir büyük dil modeline (LLM) bağlanıp kullanıcıyla sohbet eden masaüstü uygulaması (C# / .NET 8, Windows Forms).
+Varsayılan olarak bilgisayarda çalışan **Ollama** kullanılır (ücretsiz, internet ve API anahtarı gerekmez).
+İstenirse Ayarlar'dan OpenAI uyumlu bir **bulut API** (Groq, Gemini, OpenRouter…) seçilebilir.
+İstekler `HttpClient` ile asenkron gönderilir, JSON `System.Text.Json` ile hazırlanıp çözülür. Konuşma geçmişi bir koleksiyonda tutulur ve her istekte modele gönderildiği için bot önceki mesajları hatırlar.
+Sohbet mantığının tamamı `ChatServisi` sınıfındadır.
+
+![Sohbet ekranı](docs/screenshots/sohbet-acik-tema.png)
+
+## Model Tercihi
+
+| | Ollama (varsayılan) | Bulut API (isteğe bağlı) |
+|---|---|---|
+| Nerede çalışır | Kendi bilgisayarında (`http://localhost:11434`) | Servis sağlayıcının sunucusunda |
+| Ücret / anahtar | Ücretsiz, anahtar yok | Çoğunun ücretsiz katmanı var; API anahtarı gerekir |
+| Kullanılan model | `qwen2.5:3b` (Türkçe bilen, ~1,9 GB, 8 GB ekran kartında rahat çalışır) | Sağlayıcının modelleri (ör. Groq `llama-3.1-8b-instant`) |
+| İnternet | Yalnızca modeli indirirken | Her istekte |
+
+Geliştirme ve ekran görüntüleri **Ollama + qwen2.5:3b** ile yapılmıştır.
+
+## Özellikler
+
+**Temel (föydeki asgari gereksinimler)**
+- Mesaj yazıp gönderme; yanıt sohbet balonu olarak görünür (Enter gönderir, Shift+Enter yeni satır)
+- Konuşma geçmişi tutulur ve her istekte modele gönderilir (bağlam korunur)
+- Servise ulaşılamazsa uygulama çökmez: kırmızı hata balonunda **ne olduğu ve ne yapılacağı** yazar, gönderilemeyen metin kutuya geri konur
+- Sohbet mantığı `ChatServisi` sınıfında, sağlayıcılar `ILlmSaglayici` arayüzünün arkasında kapsüllenmiştir
+
+**İsteğe bağlı geliştirmeler (föydeki dört maddenin hepsi)**
+- **Sistem talimatı / rol:** Genel Asistan, NTP Ders Asistanı, Kod İnceleyici, Çevirmen, Özetleyici, Sınav Hazırlık ve kendi yazdığınız "Özel" rol
+- **Geçmişi dosyaya kaydetme/okuma:** her yanıttan sonra otomatik kayıt, sol panelde kayıtlı sohbetler; Markdown veya JSON olarak dışa aktarma, JSON'dan içe aktarma
+- **Model seçimi:** Ollama'da yüklü modeller (veya bulut servisinin modelleri) üst çubuktan seçilir
+- **Geçmişi temizleme:** çöp kutusu düğmesi, `Ctrl+L` veya `/temizle` komutu (onay sorulur)
+
+**Ek olarak eklenenler**
+- **Akışlı yanıt (streaming):** yanıt model ürettikçe ekranda yazılır; **Durdur** düğmesi veya `Esc` ile kesilebilir, gelen kısım "(yanıt durduruldu)" notuyla saklanır
+- Her yanıtın altında saat, **Kopyala** ve son yanıtta **Yeniden üret**
+- **Sohbet komutları:** `/yardim`, `/temizle`, `/yeni`, `/model`, `/rol`, `/sicaklik`, `/kaydet`, `/disaaktar`, `/tekrar`; yanlış yazılan komut için öneri ("/temzle" → "/temizle?")
+- **Bağlam yönetimi:** modele en fazla N mesaj (varsayılan 20) ve belirli bir karakter sınırı gönderilir; dışarıda kalan eski mesaj sayısı durum satırında gösterilir
+- **Ayarlar penceresi:** sağlayıcı (Ollama / bulut), adresler, API anahtarı, sıcaklık (yaratıcılık), bağlam sınırı, akış açık/kapalı, koyu tema, özel rol talimatı ve **Bağlantıyı sına**
+- **Açık / koyu tema** (çalışırken değişir), bağlantı durumu göstergesi, pencere boyutunun hatırlanması
+- Ayrıntılı hata sınıflandırması: bağlantı yok, zaman aşımı, model bulunamadı, geçersiz anahtar, istek sınırı, sunucu hatası, bozuk yanıt
+- 299 otomatik test (xUnit); sahte HTTP sunucusuyla Ollama'sız çalışır, Ollama açıksa gerçek modelle uçtan uca testler de çalışır
+
+## Ekran Görüntüleri
+
+| Koyu tema | Komutlar |
+|---|---|
+| ![Koyu tema](docs/screenshots/sohbet-koyu-tema.png) | ![Komutlar](docs/screenshots/komutlar.png) |
+
+| Ayarlar | Servise ulaşılamadığında |
+|---|---|
+| ![Ayarlar](docs/screenshots/ayarlar.png) | ![Bağlantı hatası](docs/screenshots/baglanti-hatasi.png) |
+
+## Kullanılan Teknolojiler
+
+| Teknoloji | Kullanım |
+|---|---|
+| .NET 8, Windows Forms | Uygulama ve arayüz (tasarımcı dosyası yok, arayüz kodla kurulur) |
+| `HttpClient`, `async/await` | Servise POST/GET istekleri; akışta `HttpCompletionOption.ResponseHeadersRead` |
+| `IAsyncEnumerable<string>` | Yanıt parçalarının akış olarak okunması |
+| `System.Text.Json` | İstek gövdesi, yanıt çözümleme, sohbet ve ayar dosyaları |
+| `CancellationToken` | Yanıtı durdurma, pencere kapanırken istekleri iptal etme |
+| [Ollama](https://ollama.com) | Yerel LLM sunucusu (`/api/chat`, `/api/tags`) |
+| OpenAI uyumlu API | Bulut seçeneği (`/chat/completions`, `/models`, SSE akışı) |
+
+**NuGet paketleri:** Uygulama projesi ek paket kullanmaz (yalnızca .NET 8 kütüphaneleri).
+Test projesi: `xunit` 2.9.3, `xunit.runner.visualstudio` 2.8.2, `Microsoft.NET.Test.Sdk` 17.12.0.
+
+## Kurulum ve Çalıştırma
+
+Gereksinimler: Windows 10/11, [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (veya .NET 8 destekli Visual Studio 2022).
+
+**1. Ollama'yı kurun ve modeli indirin** (bir kez):
+
+```
+winget install Ollama.Ollama
+ollama pull qwen2.5:3b
+```
+
+Ollama kurulduktan sonra arka planda kendiliğinden çalışır. Çalışmıyorsa `ollama serve` ile başlatılabilir.
+Daha zayıf bir bilgisayarda `qwen2.5:1.5b` veya `qwen2.5:0.5b` de kullanılabilir; uygulama yüklü modelleri kendisi listeler.
+
+**2. Uygulamayı çalıştırın:**
+
+```
+git clone https://github.com/enesaladagg/YMH219-Chatbot.git
+cd YMH219-Chatbot
+dotnet run --project Chatbot
+```
+
+Visual Studio ile: `YMH219-Chatbot.sln` dosyasını açın, başlangıç projesi `Chatbot` iken **F5**.
+
+### Bulut API kullanmak (isteğe bağlı)
+
+1. Sağlayıcıdan bir API anahtarı alın (ör. Groq).
+2. Uygulamada **Ayarlar (⚙) → Bulut API** seçin, adres listesinden sağlayıcıyı seçin, anahtarı yapıştırıp **Kaydet**'e basın.
+
+Anahtar **koda yazılmaz ve depoya girmez**. Şu sırayla aranır:
+1. `CHATBOT_API_KEY` ortam değişkeni
+2. Programın yanındaki `apikey.local.json`
+3. `%AppData%\YMH219-Chatbot\apikey.local.json` (Ayarlar'dan kaydedilen)
+
+`apikey*.json` ve `*.local.json` dosyaları `.gitignore` ile dışarıda tutulur. Biçim için `apikey.local.example.json` dosyasına bakın.
+
+Hazır adresler: Groq `https://api.groq.com/openai/v1` · Google Gemini `https://generativelanguage.googleapis.com/v1beta/openai` · OpenRouter `https://openrouter.ai/api/v1` · LM Studio `http://localhost:1234/v1` · OpenAI `https://api.openai.com/v1`
+
+### Testler
+
+```
+dotnet test
+```
+
+- Testlerin çoğu sahte bir HTTP sunucusu kullanır; internet veya Ollama gerekmez.
+- Ollama açık ve `qwen2.5:3b` yüklüyse `CanliOllamaTestleri` gerçek modelle bağlamın korunduğunu ve akışı da sınar. Ollama yoksa bu testler sessizce geçer.
+- README görüntülerini yeniden üretmek için (PowerShell): `$env:EKRAN_GORUNTUSU=1; dotnet test --filter EkranGoruntuleri`
+
+## Kullanım
+
+| Kısayol | İşlem |
+|---|---|
+| `Enter` / `Shift+Enter` | Gönder / yeni satır |
+| `Esc` | Yanıtı durdur |
+| `Ctrl+N` | Yeni sohbet |
+| `Ctrl+L` | Geçmişi temizle |
+| `Ctrl+T` | Açık / koyu tema |
+
+| Komut | İşlem |
+|---|---|
+| `/yardim` | Komut listesi |
+| `/temizle` | Sohbet geçmişini temizler |
+| `/yeni` | Yeni sohbet başlatır |
+| `/model [ad]` | Modeli değiştirir; ad yoksa geçerli modeli gösterir |
+| `/rol [ad]` | Rolü değiştirir (ör. `/rol ntp-ders`); ad yoksa rolleri listeler |
+| `/sicaklik [0-2]` | Yaratıcılığı ayarlar (ör. `/sicaklik 0,3`) |
+| `/kaydet`, `/disaaktar` | Sohbeti kaydeder / dosyaya aktarır |
+| `/tekrar` | Son yanıtı yeniden üretir |
+
+`/` ile başlayan bir metni komut olmadan göndermek için başına bir `/` daha ekleyin (`//...`).
+
+## Mimari
+
+```
+Chatbot/
+├─ Models/        Mesaj, MesajRolu, SohbetIstegi, Sohbet, Persona, Ayarlar
+├─ Services/
+│  ├─ ChatServisi.cs          Sohbet mantığı: geçmiş, sistem talimatı, bağlam, gönderme/akış/yeniden üretme
+│  ├─ ILlmSaglayici.cs        Sağlayıcı sözleşmesi (YanitAlAsync, AkisAsync, ModelleriListeleAsync)
+│  ├─ OllamaSaglayici.cs      Ollama /api/chat (NDJSON akışı), /api/tags
+│  ├─ OpenAiUyumluSaglayici.cs  Bulut API /chat/completions (SSE akışı), /models
+│  ├─ BaglamYoneticisi.cs     Modele gönderilecek geçmişi sınırlar
+│  ├─ SohbetHatasi.cs, HataTuru.cs, HttpHataCevirici.cs   Anlaşılır hata modeli
+│  ├─ SohbetDeposu.cs, SohbetAktarici.cs, SohbetOturumu.cs  Kayıt, dışa/içe aktarma, açık sohbet
+│  ├─ AyarDeposu.cs, JsonDosyasi.cs, UygulamaKlasoru.cs    Ayarlar ve güvenli JSON yazma
+│  ├─ PersonaKatalogu.cs, KomutIsleyici.cs                 Roller ve /komutlar
+│  └─ ApiAnahtariOkuyucu.cs, SaglayiciFabrikasi.cs        Anahtarın bulunması, sağlayıcı seçimi
+└─ UI/
+   ├─ MainForm*.cs            Ana pencere (partial: gönderim, komutlar, sohbetler, ayarlar)
+   ├─ Controls/               Mesaj balonu, sohbet paneli, girdi alanı, sohbet listesi…
+   ├─ Dialogs/                Ayarlar ve metin girişi pencereleri
+   └─ Tema.cs                 Açık/koyu renkler ve ölçekleme
+Chatbot.Tests/                xUnit testleri, sahte sağlayıcı ve sahte HTTP sunucusu
+```
+
+**Akış:** `MainForm` → `KomutIsleyici` (komut mu?) → `ChatServisi.GonderAkisAsync` → `BaglamYoneticisi` ile geçmiş kırpılır, başına sistem talimatı eklenir → `ILlmSaglayici.AkisAsync` (Ollama veya bulut) → parçalar arayüze iletilir → yanıt geçmişe eklenir → `SohbetOturumu` sohbeti kaydeder.
+Hata olursa sağlayıcı alt düzey hataları (`HttpRequestException`, `JsonException`, zaman aşımı) tek bir `SohbetHatasi` türüne çevirir; servis kullanıcı mesajını geri alır ve arayüz hata balonunu gösterir.
+
+**Veri klasörü:** `%AppData%\YMH219-Chatbot\` — `ayarlar.json`, `sohbetler\{id}.json`, isteğe bağlı `apikey.local.json`.
+
+## Bilinen Sınırlamalar ve Geliştirme Notları
+
+- Yanıt düz metin olarak gösterilir; Markdown (kalın yazı, kod bloğu renklendirme) işlenmez, ` ``` ` işaretleri olduğu gibi görünür.
+- Küçük yerel modeller (3B) zaman zaman yanlış veya Türkçesi bozuk yanıt verebilir ve "kısa yaz" gibi talimatlara her zaman uymaz; daha büyük bir model veya bulut API daha iyi sonuç verir.
+- İlk mesajda model belleğe yüklendiği için yanıt birkaç saniye ile birkaç dakika arasında gecikebilir.
+- Bağlam sınırı mesaj ve karakter sayısıyla yaklaşık olarak hesaplanır; gerçek token sayımı yapılmaz.
+- Bulut API'de anahtar dosyada düz metin olarak tutulur (yalnızca kullanıcının kendi `%AppData%` klasöründe).
+- `/temizle` geçerli sohbetin kayıtlı dosyasını da siler (onay sorulduktan sonra).
+- Dosya seçme pencereleri, yeniden adlandırma penceresi ve pano (Kopyala) otomatik testlerin kapsamı dışındadır; bunların altındaki kaydetme ve içe aktarma kodu testlidir.
+
+Uygulama yasal ve eğitsel amaçla geliştirilmiştir; hazır rollerin talimatları zararlı içerik isteklerini reddetmesini söyler.
+
+---
+
+**Ders:** YMH 219 – Nesne Tabanlı Programlama  ·  **Öğrenci:** Enes ALADAĞ  ·  **Öğrenci No:** 250541128
