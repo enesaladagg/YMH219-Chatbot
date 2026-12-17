@@ -38,12 +38,14 @@ Geliştirme ve ekran görüntüleri **Ollama + qwen2.5:3b** ile yapılmıştır.
 **Ek olarak eklenenler**
 - **Akışlı yanıt (streaming):** yanıt model ürettikçe ekranda yazılır; **Durdur** düğmesi veya `Esc` ile kesilebilir, gelen kısım "(yanıt durduruldu)" notuyla saklanır
 - Her yanıtın altında saat, **Kopyala** ve son yanıtta **Yeniden üret**
+- **Kod blokları:** modelin yazdığı ` ``` ` blokları eş aralıklı yazı tipiyle ayrı bir kutuda, dil etiketi ve **Kodu kopyala** bağlantısıyla gösterilir; yanıt akarken de kutu canlı büyür
+- **Sohbetlerde arama:** yan paneldeki "Sohbetlerde ara…" kutusu (`Ctrl+F`) kayıtlı sohbetleri başlığa ve mesaj içeriğine göre yazarken süzer; büyük/küçük harf ve Türkçe karakterler önemsenmez ("ogrenci" → "Öğrenci"), birden çok sözcük yazılırsa hepsi aranır, bulunan yerin kısa alıntısı listede gösterilir
 - **Sohbet komutları:** `/yardim`, `/temizle`, `/yeni`, `/model`, `/rol`, `/sicaklik`, `/kaydet`, `/disaaktar`, `/tekrar`; yanlış yazılan komut için öneri ("/temzle" → "/temizle?")
 - **Bağlam yönetimi:** modele en fazla N mesaj (varsayılan 20) ve belirli bir karakter sınırı gönderilir; dışarıda kalan eski mesaj sayısı durum satırında gösterilir
 - **Ayarlar penceresi:** sağlayıcı (Ollama / bulut), adresler, API anahtarı, sıcaklık (yaratıcılık), bağlam sınırı, akış açık/kapalı, koyu tema, özel rol talimatı ve **Bağlantıyı sına**
 - **Açık / koyu tema** (çalışırken değişir), bağlantı durumu göstergesi, pencere boyutunun hatırlanması
 - Ayrıntılı hata sınıflandırması: bağlantı yok, zaman aşımı, model bulunamadı, geçersiz anahtar, istek sınırı, sunucu hatası, bozuk yanıt
-- 299 otomatik test (xUnit); sahte HTTP sunucusuyla Ollama'sız çalışır, Ollama açıksa gerçek modelle uçtan uca testler de çalışır
+- 355 otomatik test (xUnit); sahte HTTP sunucusuyla Ollama'sız çalışır, Ollama açıksa gerçek modelle uçtan uca testler de çalışır
 
 ## Ekran Görüntüleri
 
@@ -127,6 +129,7 @@ dotnet test
 | `Ctrl+N` | Yeni sohbet |
 | `Ctrl+L` | Geçmişi temizle |
 | `Ctrl+T` | Açık / koyu tema |
+| `Ctrl+F` | Sohbetlerde ara (Esc temizler) |
 
 | Komut | İşlem |
 |---|---|
@@ -156,6 +159,7 @@ Chatbot/
 │  ├─ SohbetDeposu.cs, SohbetAktarici.cs, SohbetOturumu.cs  Kayıt, dışa/içe aktarma, açık sohbet
 │  ├─ AyarDeposu.cs, JsonDosyasi.cs, UygulamaKlasoru.cs    Ayarlar ve güvenli JSON yazma
 │  ├─ PersonaKatalogu.cs, KomutIsleyici.cs                 Roller ve /komutlar
+│  ├─ MarkdownAyristirici.cs, SohbetArayici.cs            Kod bloklarını ayırma, sohbetlerde arama
 │  └─ ApiAnahtariOkuyucu.cs, SaglayiciFabrikasi.cs        Anahtarın bulunması, sağlayıcı seçimi
 └─ UI/
    ├─ MainForm*.cs            Ana pencere (partial: gönderim, komutlar, sohbetler, ayarlar)
