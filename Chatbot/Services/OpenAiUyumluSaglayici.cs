@@ -15,7 +15,7 @@ namespace Chatbot.Services;
 /// API anahtarı her isteğe ayrı ayrı "Authorization: Bearer ..." başlığı olarak eklenir;
 /// hiçbir hata mesajına ve günlüğe yazılmaz.
 /// </summary>
-public sealed class OpenAiUyumluSaglayici : ILlmSaglayici, IDisposable
+public sealed class OpenAiUyumluSaglayici : ILlmSaglayici, IYanitIstatistigiVeren, IDisposable
 {
     private readonly HttpClient _http;
     private readonly bool _httpBizim;
@@ -23,6 +23,11 @@ public sealed class OpenAiUyumluSaglayici : ILlmSaglayici, IDisposable
     private readonly string? _anahtar;
 
     public string Ad { get; }
+
+    /// <summary>
+    /// Son yanıtın token sayıları; servis "usage" alanını gönderdiyse dolar (akışta her servis göndermez).
+    /// </summary>
+    public YanitIstatistigi? SonIstatistik { get; private set; }
 
     /// <param name="tabanAdres">Ör. "https://api.groq.com/openai/v1" (sonundaki / önemli değil).</param>
     /// <param name="apiAnahtari">Servisin verdiği gizli anahtar; null/boşsa istek gönderilmez.</param>
@@ -47,6 +52,7 @@ public sealed class OpenAiUyumluSaglayici : ILlmSaglayici, IDisposable
 
     public async Task<string> YanitAlAsync(SohbetIstegi istek, CancellationToken iptal = default)
     {
+        SonIstatistik = null;
         try
         {
             using var mesaj = IstekOlustur(HttpMethod.Post, "chat/completions", GovdeOlustur(istek, akis: false));
@@ -54,6 +60,7 @@ public sealed class OpenAiUyumluSaglayici : ILlmSaglayici, IDisposable
             await BasariyiDogrulaAsync(yanit, iptal);
 
             var sonuc = await yanit.Content.ReadFromJsonAsync<TamamlamaYaniti>(JsonAyarlari.Varsayilan, iptal);
+            SonIstatistik = sonuc?.Usage?.Olcumler(istek.Model);
             var metin = sonuc?.Choices?.FirstOrDefault()?.Message?.Content;
             if (string.IsNullOrWhiteSpace(metin))
                 throw new SohbetHatasi(HataTuru.GecersizYanit, "Model boş bir yanıt döndürdü.");
@@ -73,6 +80,7 @@ public sealed class OpenAiUyumluSaglayici : ILlmSaglayici, IDisposable
     public async IAsyncEnumerable<string> AkisAsync(SohbetIstegi istek,
         [EnumeratorCancellation] CancellationToken iptal = default)
     {
+        SonIstatistik = null;
         // C# yield içeren bloklarda catch'e izin vermediği için her await ayrı bir try/catch ile sarılır.
         using var yanit = await Guvenli(() => AkisBaslatAsync(istek, iptal), iptal);
         using var akis = await Guvenli(() => yanit.Content.ReadAsStreamAsync(iptal), iptal);
@@ -96,6 +104,9 @@ public sealed class OpenAiUyumluSaglayici : ILlmSaglayici, IDisposable
             var hataMetni = parca?.Error?.Message;
             if (!string.IsNullOrEmpty(hataMetni))
                 throw new SohbetHatasi(HataTuru.SunucuHatasi, $"{Ad} akış sırasında hata bildirdi: {Temizle(hataMetni)}");
+
+            // Bazı servisler son olayda token sayılarını gönderir: OpenAI "usage", Groq "x_groq.usage".
+            if ((parca?.Usage ?? parca?.Groq?.Usage) is { } kullanim) SonIstatistik = kullanim.Olcumler(istek.Model);
 
             var metin = parca?.Choices?.FirstOrDefault()?.Delta?.Content;
             if (!string.IsNullOrEmpty(metin))
@@ -250,7 +261,21 @@ public sealed class OpenAiUyumluSaglayici : ILlmSaglayici, IDisposable
         [property: JsonPropertyName("content")] string? Content);
 
     private sealed record TamamlamaYaniti(
-        [property: JsonPropertyName("choices")] List<Secenek>? Choices);
+        [property: JsonPropertyName("choices")] List<Secenek>? Choices,
+        [property: JsonPropertyName("usage")] Kullanim? Usage = null);
+
+    /// <summary>Servisin bildirdiği token sayıları.</summary>
+    private sealed record Kullanim(
+        [property: JsonPropertyName("prompt_tokens")] int? PromptTokens,
+        [property: JsonPropertyName("completion_tokens")] int? CompletionTokens)
+    {
+        public YanitIstatistigi? Olcumler(string model) => CompletionTokens is null
+            ? null
+            : new YanitIstatistigi { Model = model, TokenSayisi = CompletionTokens, IstemTokenSayisi = PromptTokens };
+    }
+
+    private sealed record GroqEki(
+        [property: JsonPropertyName("usage")] Kullanim? Usage);
 
     private sealed record Secenek(
         [property: JsonPropertyName("message")] ApiMesaji? Message,
@@ -258,7 +283,9 @@ public sealed class OpenAiUyumluSaglayici : ILlmSaglayici, IDisposable
 
     private sealed record AkisParcasi(
         [property: JsonPropertyName("choices")] List<Secenek>? Choices,
-        [property: JsonPropertyName("error")] HataNesnesi? Error);
+        [property: JsonPropertyName("error")] HataNesnesi? Error,
+        [property: JsonPropertyName("usage")] Kullanim? Usage = null,
+        [property: JsonPropertyName("x_groq")] GroqEki? Groq = null);
 
     private sealed record HataNesnesi(
         [property: JsonPropertyName("message")] string? Message);

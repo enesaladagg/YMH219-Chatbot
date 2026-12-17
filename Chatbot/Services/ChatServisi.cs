@@ -56,6 +56,12 @@ public sealed class ChatServisi
     /// <summary>Son istekte bağlam sınırı yüzünden modele gönderilmeyen eski mesaj sayısı.</summary>
     public int SonKirpilanMesajSayisi { get; private set; }
 
+    /// <summary>
+    /// Son yanıtın ölçümleri (model, süre ve sağlayıcı bildirdiyse token sayısı/hızı). Aynı bilgi yanıt mesajının
+    /// <see cref="Mesaj.Istatistik"/> alanına da yazılır. Henüz yanıt alınmadıysa null.
+    /// </summary>
+    public YanitIstatistigi? SonIstatistik { get; private set; }
+
     public event EventHandler? GecmisDegisti;
 
     /// <summary>
@@ -69,8 +75,9 @@ public sealed class ChatServisi
         Mesgul = true;
         try
         {
+            var sure = System.Diagnostics.Stopwatch.StartNew();
             var yanit = await _saglayici.YanitAlAsync(IstekOlustur(), iptal);
-            var asistanMesaji = Mesaj.Asistan(yanit);
+            var asistanMesaji = Mesaj.Asistan(yanit) with { Istatistik = IstatistikOlustur(sure.Elapsed) };
             _gecmis.Add(asistanMesaji);
             return asistanMesaji;
         }
@@ -146,6 +153,7 @@ public sealed class ChatServisi
 
         Mesgul = true;
         var birikmis = new System.Text.StringBuilder();
+        var sure = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             await foreach (var parca in _saglayici.AkisAsync(IstekOlustur(), iptal))
@@ -153,14 +161,14 @@ public sealed class ChatServisi
                 birikmis.Append(parca);
                 parcaGeldi?.Invoke(birikmis.ToString());
             }
-            var asistanMesaji = Mesaj.Asistan(birikmis.ToString().Trim());
+            var asistanMesaji = Mesaj.Asistan(birikmis.ToString().Trim()) with { Istatistik = IstatistikOlustur(sure.Elapsed) };
             _gecmis.Add(asistanMesaji);
             return asistanMesaji;
         }
         catch (SohbetHatasi hata) when (hata.Tur == HataTuru.Iptal && birikmis.ToString().Trim().Length > 0)
         {
             // Kullanıcı durdurdu ama bir kısım yazılmıştı: o kısım boşa gitmesin.
-            var yarim = Mesaj.Asistan(birikmis.ToString().Trim()) with { Kesildi = true };
+            var yarim = Mesaj.Asistan(birikmis.ToString().Trim()) with { Kesildi = true, Istatistik = IstatistikOlustur(sure.Elapsed) };
             _gecmis.Add(yarim);
             return yarim;
         }
@@ -174,6 +182,17 @@ public sealed class ChatServisi
             Mesgul = false;
             GecmisDegisti?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    /// <summary>
+    /// Yanıtın ölçümlerini birleştirir: toplam süreyi burada ölçtüğümüz süre verir (her sağlayıcıda çalışır),
+    /// token sayısı ve üretim süresi ise sağlayıcı bildiriyorsa (<see cref="IYanitIstatistigiVeren"/>) ondan alınır.
+    /// </summary>
+    private YanitIstatistigi IstatistikOlustur(TimeSpan gecen)
+    {
+        var saglayicinin = (_saglayici as IYanitIstatistigiVeren)?.SonIstatistik;
+        SonIstatistik = (saglayicinin ?? new YanitIstatistigi()) with { Model = Model, ToplamSure = gecen };
+        return SonIstatistik;
     }
 
     /// <summary>Konuşma geçmişini siler; sistem talimatı ve model korunur.</summary>
