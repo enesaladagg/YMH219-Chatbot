@@ -203,9 +203,9 @@ internal static class Tema
         if (!kontrol.IsHandleCreated) return;
         try
         {
-            // Kenarlıklı metin kutularında "DarkMode_CFD" kenarlığı da koyulaştırır; kenarlıksız kod kutusunda
-            // (SecilebilirMetin) yalnızca kaydırma çubuğu önemlidir, onu da "DarkMode_Explorer" koyulaştırır.
-            var tema = !Koyu ? "Explorer" : kontrol is TextBox and not Controls.SecilebilirMetin ? "DarkMode_CFD" : "DarkMode_Explorer";
+            // Yazı girilen kutularda "DarkMode_CFD" kenarlığı da koyulaştırır; salt okunur kutularda (balondaki metin,
+            // kod paneli) yalnızca kaydırma çubuğu önemlidir, onu da "DarkMode_Explorer" koyulaştırır.
+            var tema = !Koyu ? "Explorer" : kontrol is TextBox { ReadOnly: false } ? "DarkMode_CFD" : "DarkMode_Explorer";
             SetWindowTheme(kontrol.Handle, tema, null);
         }
         catch (DllNotFoundException)

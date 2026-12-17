@@ -1,14 +1,11 @@
 using System.Drawing.Drawing2D;
 using Chatbot.Models;
+using Chatbot.Services;
 
 namespace Chatbot.UI.Controls;
 
-/// <summary>Boş sohbet ekranındaki hazır başlangıç önerisi ("öneri çipi").</summary>
-/// <param name="Baslik">Çipte görünen kısa yazı.</param>
-/// <param name="Simge">Çipin solundaki simge (bkz. <see cref="Simgeler"/>).</param>
-/// <param name="Metin">Mesaj kutusuna yazılacak metin.</param>
-/// <param name="HemenGonder">true ise metin hemen gönderilir; false ise kullanıcı devamını yazar (ör. kodu yapıştırır).</param>
-internal sealed record SohbetOnerisi(string Baslik, string Simge, string Metin, bool HemenGonder);
+/// <summary>Bir kod kartına tıklandı: hangi balonun kaçıncı kartı.</summary>
+internal sealed record KodAcmaIstegi(MesajBalonu Balon, int Sira);
 
 /// <summary>
 /// Mesaj balonlarını alt alta dizen, dikey kaydırılabilen sohbet alanı.
@@ -16,27 +13,17 @@ internal sealed record SohbetOnerisi(string Baslik, string Simge, string Metin, 
 /// yalnızca eklenen/silinen mesajların balonu oluşturulur veya kaldırılır, gerisi korunur.
 /// Geçmişte olmayan öğeler (hata ve bilgi balonları, akan yanıtın "canlı" balonu) ayrıca eklenir.
 /// Yeni eklenen tek tük öğeler kısa bir giriş animasyonuyla belirir; kayıtlı bir sohbet açılırken
-/// (toplu yükleme) animasyon yapılmaz. Sohbet boşken ortada bir karşılama ve öneri çipleri gösterilir.
+/// (toplu yükleme) animasyon yapılmaz. Sohbet boşken ortada bir karşılama ve öneri çipleri gösterilir;
+/// çipler her seferinde <see cref="OneriKatalogu"/>'ndaki geniş havuzdan rastgele seçilir.
 /// </summary>
 internal sealed class SohbetPaneli : Panel, ITemaUyumlu
 {
-    private const string BosBaslik = "Merhaba! Size nasıl yardımcı olabilirim?";
+    private const string BosBaslik = "Merhaba! Ne konuşmak istersiniz?";
+    private const string BosAltBaslik = "Aklınıza gelen her şeyi sorabilirsiniz: yazı, kod, ders, plan, çeviri…";
+    private const int CipSayisi = 4;
 
     /// <summary>Bir seferde bundan fazla öğe eklenirse (toplu yükleme) giriş animasyonu oynatılmaz.</summary>
     private const int EnFazlaAnimasyonluOge = 2;
-
-    /// <summary>Boş ekrandaki öneri çipleri.</summary>
-    public static readonly IReadOnlyList<SohbetOnerisi> Oneriler = new[]
-    {
-        new SohbetOnerisi("Kapsüllemeyi örnekle açıkla", Simgeler.Egitim,
-            "C#'ta kapsüllemeyi (encapsulation) kısa bir sınıf örneğiyle açıkla.", HemenGonder: true),
-        new SohbetOnerisi("Bu kodu incele", Simgeler.Kod,
-            "Aşağıdaki kodu incele; hataları ve iyileştirme önerilerini madde madde yaz:\r\n", HemenGonder: false),
-        new SohbetOnerisi("Bir metni özetle", Simgeler.Belge,
-            "Şu metni 3 maddede özetle:\r\n", HemenGonder: false),
-        new SohbetOnerisi("Sınav için bana soru sor", Simgeler.Soru,
-            "Nesne yönelimli programlama sınavına hazırlanıyorum. Bana 3 kısa soru sor; cevaplarımı bekle, sonra değerlendir.", HemenGonder: true),
-    };
 
     // Ekrandaki sırasıyla balonlar (canlı balon ve "yazıyor" göstergesi hariç).
     private readonly List<Control> _ogeler = new();
@@ -45,6 +32,8 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
     private MesajBalonu? _canli;
     private bool _yerlestiriliyor;
     private bool _eylemlerAcik = true;
+    private bool _uzunKoduKartla;
+    private bool _bosGosteriliyor;
 
     public SohbetPaneli()
     {
@@ -55,19 +44,24 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
         AutoScrollMargin = new Size(0, Kenar);
         Controls.Add(_yaziyor);
 
-        foreach (var oneri in Oneriler)
+        // Çip kontrolleri bir kez oluşturulur; boş ekran her gösterildiğinde yalnızca içerikleri değişir.
+        for (var i = 0; i < CipSayisi; i++)
         {
-            var cip = new AnimasyonluButon(ButonTuru.Ikincil, oneri.Baslik, oneri.Simge)
+            var cip = new AnimasyonluButon(ButonTuru.Ikincil)
             {
                 Font = Tema.Kucuk,
                 TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(Tema.Px(this, Tema.Bosluk.M), 0, Tema.Px(this, Tema.Bosluk.S), 0),
-                AccessibleDescription = oneri.Metin
+                Padding = new Padding(Tema.Px(this, Tema.Bosluk.M), 0, Tema.Px(this, Tema.Bosluk.S), 0)
             };
-            cip.Click += (_, _) => OneriSecildi?.Invoke(this, oneri);
+            cip.Click += (_, _) =>
+            {
+                if (cip.Tag is Oneri oneri) OneriSecildi?.Invoke(this, oneri);
+            };
             _cipler.Add(cip);
             Controls.Add(cip);
         }
+        CipleriKaristir();
+        _bosGosteriliyor = true;
         TemaUygula();
     }
 
@@ -75,10 +69,73 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
     public event EventHandler? YenidenUretIstendi;
 
     /// <summary>Boş ekrandaki bir öneri çipine tıklandı.</summary>
-    public event EventHandler<SohbetOnerisi>? OneriSecildi;
+    public event EventHandler<Oneri>? OneriSecildi;
 
-    /// <summary>Boş sohbette başlığın altında gösterilen açıklama (sağlayıcıya göre değişir).</summary>
+    /// <summary>Bir asistan balonundaki kod kartına tıklandı.</summary>
+    public event EventHandler<KodAcmaIstegi>? KodAcIstendi;
+
+    /// <summary>
+    /// Akan yanıt bitti ve canlı balonun yerini geçmişteki kalıcı balon aldı (yeni balon verilir).
+    /// Kod paneli canlı balonun kodunu gösteriyorsa bundan sonra yeni balona bağlanır.
+    /// </summary>
+    public event EventHandler<MesajBalonu>? CanliBalonKalicilasti;
+
+    /// <summary>Boş sohbette öneri çiplerinin altında küçük yazıyla gösterilen not (sağlayıcıya göre değişir).</summary>
     public string BosAciklama { get; set; } = "";
+
+    /// <summary>Öneri çiplerini seçen rastgele sayı üreteci (ekran görüntüsü araçları sabit tohum verebilir).</summary>
+    internal Random Rastgele { get; set; } = new();
+
+    /// <summary>
+    /// Uzun kodlar balonlarda kart olarak mı gösterilsin (kod paneli açık mı)? Değişince ekrandaki tüm
+    /// asistan balonları yeni duruma göre yeniden kurulur.
+    /// </summary>
+    public bool UzunKoduKartla
+    {
+        get => _uzunKoduKartla;
+        set
+        {
+            if (_uzunKoduKartla == value) return;
+            _uzunKoduKartla = value;
+            foreach (var balon in TumBalonlar()) balon.KodKartlari = value;
+            Yenile(EnAltta);
+        }
+    }
+
+    /// <summary>Ekrandaki tüm mesaj balonları (canlı balon dahil).</summary>
+    public IEnumerable<MesajBalonu> TumBalonlar()
+    {
+        var balonlar = _ogeler.OfType<MesajBalonu>();
+        return _canli is null ? balonlar : balonlar.Append(_canli);
+    }
+
+    /// <summary>Boş ekrandaki çiplere havuzdan yeni, rastgele öneriler yerleştirir.</summary>
+    internal void CipleriKaristir()
+    {
+        var oneriler = OneriKatalogu.Sec(_cipler.Count, Rastgele);
+        for (var i = 0; i < _cipler.Count; i++)
+        {
+            var cip = _cipler[i];
+            var oneri = i < oneriler.Count ? oneriler[i] : null;
+            cip.Tag = oneri;
+            cip.Text = oneri?.Baslik ?? "";
+            cip.Simge = oneri is null ? "" : KategoriSimgesi(oneri.Kategori);
+            cip.AccessibleDescription = oneri?.Metin;
+        }
+    }
+
+    private static string KategoriSimgesi(OneriKategorisi kategori) => kategori switch
+    {
+        OneriKategorisi.Yazi => Simgeler.Eposta,
+        OneriKategorisi.Kod => Simgeler.Kod,
+        OneriKategorisi.Ogrenme => Simgeler.Egitim,
+        OneriKategorisi.Planlama => Simgeler.Takvim,
+        OneriKategorisi.Fikir => Simgeler.Ampul,
+        OneriKategorisi.Ceviri => Simgeler.Ceviri,
+        OneriKategorisi.Ozet => Simgeler.Belge,
+        OneriKategorisi.Matematik => Simgeler.HesapMakinesi,
+        _ => Simgeler.Ev
+    };
 
     private int Kenar => Tema.Px(this, Tema.Bosluk.XL);
     private int Aralik => Tema.Px(this, Tema.Bosluk.M);
@@ -139,6 +196,7 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
         var kullaniciEklendi = false;
         var canlandirilacaklar = new List<ISohbetOgesi>();
         var eklenenSayisi = 0;
+        MesajBalonu? kalicilasan = null;
 
         SuspendLayout();
         try
@@ -165,9 +223,10 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
                 var canliYerine = !kullanici && _canli is not null;
                 if (!kullanici) CanliKaldir();
 
-                var balon = new MesajBalonu(kullanici ? BalonTuru.Kullanici : BalonTuru.Asistan, mesaj.Icerik, mesaj);
+                var balon = BalonOlustur(kullanici ? BalonTuru.Kullanici : BalonTuru.Asistan, mesaj.Icerik, mesaj);
                 balon.YenidenUretIstendi += (_, _) => YenidenUretIstendi?.Invoke(this, EventArgs.Empty);
                 OgeEkle(balon);
+                if (canliYerine) kalicilasan = balon;
                 eklenenSayisi++;
                 if (!canliYerine) canlandirilacaklar.Add(balon);
                 kullaniciEklendi |= kullanici;
@@ -183,6 +242,7 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
         // Kullanıcı yeni mesaj yazdıysa her zaman en alta inilir; diğer durumlarda okuduğu yer korunur.
         if (!degisti) return;
         Yenile(altta || kullaniciEklendi);
+        if (kalicilasan is not null) CanliBalonKalicilasti?.Invoke(this, kalicilasan);
         if (animasyonlu && eklenenSayisi <= EnFazlaAnimasyonluOge)
             foreach (var oge in canlandirilacaklar) oge.GirisOynat();
     }
@@ -226,7 +286,7 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
         var altta = EnAltta;
         if (_canli is null)
         {
-            _canli = new MesajBalonu(BalonTuru.Asistan, metin);
+            _canli = BalonOlustur(BalonTuru.Asistan, metin, mesaj: null);
             Controls.Add(_canli);
             _yaziyor.Visible = false;
         }
@@ -254,6 +314,14 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
         ResumeLayout(false);
         AutoScrollPosition = Point.Empty;
         Yenile(true);
+    }
+
+    /// <summary>Mesaj balonu oluşturur; kod kartı tıklamalarını panelin kendi olayına bağlar.</summary>
+    private MesajBalonu BalonOlustur(BalonTuru tur, string metin, Mesaj? mesaj)
+    {
+        var balon = new MesajBalonu(tur, metin, mesaj, kodKartlari: _uzunKoduKartla);
+        balon.KodAcIstendi += (_, sira) => KodAcIstendi?.Invoke(this, new KodAcmaIstegi(balon, sira));
+        return balon;
     }
 
     private void CanliKaldir()
@@ -290,7 +358,10 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
     private void Yenile(bool enAltaKaydir)
     {
         // Öneri çipleri yalnızca boş sohbette görünür (görünmeyen kontroller kaydırma alanına katılmaz).
+        // Boş ekran yeniden gösterilirken (ör. yeni sohbet) çiplere havuzdan yeni öneriler gelir.
         var bos = Bos;
+        if (bos && !_bosGosteriliyor) CipleriKaristir();
+        _bosGosteriliyor = bos;
         foreach (var cip in _cipler) cip.Visible = bos;
         PerformLayout();
         Invalidate();
@@ -357,10 +428,11 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
     // ---------------------------------------------------------------- Boş ekran (karşılama)
 
     /// <summary>Boş ekrandaki parçaların konumları; hem çizim hem çiplerin yerleşimi aynı hesabı kullanır.</summary>
-    private readonly record struct BosDuzen(Rectangle Simge, Rectangle Baslik, Rectangle Aciklama, Rectangle[] Cipler);
+    private readonly record struct BosDuzen(Rectangle Simge, Rectangle Baslik, Rectangle AltBaslik, Rectangle[] Cipler, Rectangle Not);
 
     /// <summary>
-    /// Ortalanmış blok: yuvarlak simge, başlık, açıklama ve 2 sütunlu (dar pencerede tek sütunlu) öneri çipleri.
+    /// Ortalanmış blok: yuvarlak simge, başlık, alt başlık, 2 sütunlu (dar pencerede tek sütunlu) öneri çipleri
+    /// ve en altta küçük yazıyla not (yanıtların nereden geldiği).
     /// Yükseklik yetmezse önce simge çıkarılır; blok hiçbir zaman üst kenarın dışına taşmaz.
     /// </summary>
     private BosDuzen BosDurumDuzeni()
@@ -376,13 +448,15 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
 
         const TextFormatFlags Sar = TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter;
         var baslikBoyu = TextRenderer.MeasureText(BosBaslik, Tema.BosDurumBaslik, new Size(genislik, int.MaxValue), Sar).Height;
-        var aciklamaBoyu = TextRenderer.MeasureText(BosAciklama, Tema.Govde, new Size(genislik, int.MaxValue), Sar).Height;
+        var altBaslikBoyu = TextRenderer.MeasureText(BosAltBaslik, Tema.Govde, new Size(genislik, int.MaxValue), Sar).Height;
+        var notBoyu = TextRenderer.MeasureText(BosAciklama, Tema.CokKucuk, new Size(genislik, int.MaxValue), Sar).Height;
 
         var simgeBoyu = Tema.Px(this, 56);
         var simgeAraligi = Tema.Px(this, Tema.Bosluk.L);
         var metinAraligi = Tema.Px(this, Tema.Bosluk.S);
         var cipUstAraligi = Tema.Px(this, Tema.Bosluk.XL);
-        var toplam = simgeBoyu + simgeAraligi + baslikBoyu + metinAraligi + aciklamaBoyu + cipUstAraligi + cipBlogu;
+        var notUstAraligi = Tema.Px(this, Tema.Bosluk.L);
+        var toplam = simgeBoyu + simgeAraligi + baslikBoyu + metinAraligi + altBaslikBoyu + cipUstAraligi + cipBlogu + notUstAraligi + notBoyu;
         if (toplam > ClientSize.Height - 2 * Kenar)
         {
             // Alçak pencerede simge gösterilmez; çipler sığsın.
@@ -396,8 +470,8 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
         y += simgeBoyu + simgeAraligi;
         var baslik = new Rectangle(x, y, genislik, baslikBoyu);
         y += baslikBoyu + metinAraligi;
-        var aciklama = new Rectangle(x, y, genislik, aciklamaBoyu);
-        y += aciklamaBoyu + cipUstAraligi;
+        var altBaslik = new Rectangle(x, y, genislik, altBaslikBoyu);
+        y += altBaslikBoyu + cipUstAraligi;
 
         var cipler = new Rectangle[_cipler.Count];
         for (var i = 0; i < cipler.Length; i++)
@@ -405,7 +479,8 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
             var (s, k) = (i / sutun, i % sutun);
             cipler[i] = new Rectangle(x + k * (cipGenisligi + cipAraligi), y + s * (cipYuksekligi + cipAraligi), cipGenisligi, cipYuksekligi);
         }
-        return new BosDuzen(simge, baslik, aciklama, cipler);
+        var not = new Rectangle(x, y + cipBlogu + notUstAraligi, genislik, notBoyu);
+        return new BosDuzen(simge, baslik, altBaslik, cipler, not);
     }
 
     private void CipleriYerlestir()
@@ -432,6 +507,7 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
 
         var ortala = TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter;
         TextRenderer.DrawText(g, BosBaslik, Tema.BosDurumBaslik, duzen.Baslik, Tema.Yazi, ortala);
-        TextRenderer.DrawText(g, BosAciklama, Tema.Govde, duzen.Aciklama, Tema.Soluk, ortala);
+        TextRenderer.DrawText(g, BosAltBaslik, Tema.Govde, duzen.AltBaslik, Tema.Soluk, ortala);
+        TextRenderer.DrawText(g, BosAciklama, Tema.CokKucuk, duzen.Not, Tema.Soluk, ortala);
     }
 }

@@ -56,8 +56,8 @@ public sealed partial class MainForm
     private void BosAciklamayiGuncelle()
     {
         _sohbet.BosAciklama = Bulut
-            ? $"Yanıtlar {BulutSunucusu} üzerinden gelir. Komutlar için /yardim yazın."
-            : "Yanıtlar bilgisayarınızda çalışan Ollama'dan gelir. Komutlar için /yardim yazın.";
+            ? $"Yanıtlar {BulutSunucusu} üzerinden gelir · Komutlar için /yardim yazın"
+            : "Yanıtlar bilgisayarınızda çalışan Ollama'dan gelir · Komutlar için /yardim yazın";
         _sohbet.Invalidate();
     }
 
@@ -292,6 +292,7 @@ public sealed partial class MainForm
         if (_personaKutusu.SelectedItem is Persona persona) PersonaUygula(persona, kullaniciSecti: false, talimatiDegistir: true);
 
         if (Tema.Koyu != _ayarlar.KoyuTema) TemayiDegistir(_ayarlar.KoyuTema);
+        KodPaneliAyariniUygula();
         KontrolleriGuncelle();
     }
 

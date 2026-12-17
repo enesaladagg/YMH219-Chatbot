@@ -18,6 +18,7 @@ public sealed partial class MainForm
         if (_bekliyor) return;
         OtomatikKaydet();
         _oturum.YeniBaslat();
+        KodPaneliniKapat(kullanici: false);
         _sohbet.Temizle();
         _liste.SeciliId = null;
         KontrolleriGuncelle();
@@ -43,6 +44,8 @@ public sealed partial class MainForm
     private void SohbetiEkranaGetir(Sohbet sohbet)
     {
         // Önceki sohbetin hata/bilgi balonları da gitsin diye panel tamamen temizlenip yeniden doldurulur.
+        // Kod paneli kapanır; eski yanıtlardaki kodlar kartlarına tıklanınca açılır.
+        KodPaneliniKapat(kullanici: false);
         _sohbet.Temizle();
         _sohbet.GecmisiEsitle(_servis.Gecmis, animasyonlu: false); // toplu yükleme: balonlar animasyonsuz gelir
 
@@ -106,6 +109,7 @@ public sealed partial class MainForm
             SohbetListesiniYenile();
         }
         // Geçmişte bulunmayan hata ve bilgi balonlarını da kaldırır.
+        KodPaneliniKapat(kullanici: false);
         _sohbet.Temizle();
         _liste.SeciliId = null;
         KontrolleriGuncelle();
@@ -143,6 +147,7 @@ public sealed partial class MainForm
 
         if (acikOlan)
         {
+            KodPaneliniKapat(kullanici: false);
             _sohbet.Temizle();
             _liste.SeciliId = null;
         }

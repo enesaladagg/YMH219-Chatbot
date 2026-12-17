@@ -16,7 +16,9 @@ internal enum BalonTuru
 /// Tek bir mesajı yuvarlak köşeli bir balon içinde gösterir. Arka plan elle çizilir.
 /// Asistan yanıtları <see cref="MarkdownAyristirici"/> ile parçalara ayrılır: her metin parçası
 /// seçilebilir bir <see cref="SecilebilirMetin"/>, her kod bloğu bir <see cref="KodKutusu"/> olur
-/// ve bunlar balonun içinde alt alta dizilir. Kullanıcı ve hata balonları düz metindir.
+/// ve bunlar balonun içinde alt alta dizilir. Kod paneli açıksa (<see cref="KodKartlari"/>) uzun kod blokları
+/// kutu yerine küçük bir <see cref="KodKarti"/> olarak gösterilir; tıklanınca kod sağdaki panelde açılır.
+/// Kullanıcı ve hata balonları düz metindir.
 /// Balonun altında küçük bir satır vardır: saat ve (asistan mesajlarında) "Kopyala",
 /// son yanıtta ayrıca "Yeniden üret" bağlantıları. Bağlantılar fare balonun üzerindeyken görünür.
 /// </summary>
@@ -38,6 +40,8 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
     private int _balonYuksekligi;
     private bool _uzerinde;
     private bool _sonYanit;
+    private bool _kodKartlari;
+    private int? _seciliKodSirasi;
     private readonly GirisAnimasyonu _giris;
 
     /// <summary>Balonun gösterdiği geçmiş mesajı; hata balonlarında ve canlı (akan) balonda null'dır.</summary>
@@ -50,11 +54,16 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
     /// <summary>Kullanıcı bu balondaki "Yeniden üret" bağlantısına tıkladı.</summary>
     public event EventHandler? YenidenUretIstendi;
 
-    public MesajBalonu(BalonTuru tur, string metin, Mesaj? mesaj = null, string? baslik = null)
+    /// <summary>Kullanıcı bir kod kartına tıkladı; değer kartın sırasıdır (0'dan başlar).</summary>
+    public event EventHandler<int>? KodAcIstendi;
+
+    /// <param name="kodKartlari">Uzun kodlar kart olarak mı gösterilsin? (bkz. <see cref="KodKartlari"/>)</param>
+    public MesajBalonu(BalonTuru tur, string metin, Mesaj? mesaj = null, string? baslik = null, bool kodKartlari = false)
     {
         Tur = tur;
         Mesaj = mesaj;
         _baslik = baslik;
+        _kodKartlari = kodKartlari && tur == BalonTuru.Asistan;
 
         // Kendi çizimimizi çift tamponla yapıyoruz ki yeniden boyutlandırmada titreme olmasın.
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
@@ -101,6 +110,40 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
     public IReadOnlyList<Control> Parcalar => _parcalar;
 
     /// <summary>
+    /// Uzun kod blokları (bkz. <see cref="KodBilgisi.KartOlsunMu"/>) kod kutusu yerine kart olarak mı gösterilsin?
+    /// Ayarlardaki "Uzun kodu yan panelde göster" seçeneğine bağlıdır; değişince balon yeniden kurulur.
+    /// Yalnızca asistan balonlarında etkilidir.
+    /// </summary>
+    public bool KodKartlari
+    {
+        get => _kodKartlari;
+        set
+        {
+            value &= Tur == BalonTuru.Asistan;
+            if (_kodKartlari == value) return;
+            _kodKartlari = value;
+            MetniGuncelle(_hamMetin);
+        }
+    }
+
+    /// <summary>Balondaki kod kartları, sırasıyla.</summary>
+    public IReadOnlyList<KodKarti> Kartlar => _parcalar.OfType<KodKarti>().ToList();
+
+    /// <summary>Kartların gösterdiği kod blokları, sırasıyla (kod paneline verilir).</summary>
+    public IReadOnlyList<KodParcasi> KodBloklari => _parcalar.OfType<KodKarti>().Select(k => k.Parca).ToList();
+
+    /// <summary>Kodu şu an panelde açık olan kartın sırası; o kart vurgulanır. Panel bu balonu göstermiyorsa null.</summary>
+    public int? SeciliKodSirasi
+    {
+        get => _seciliKodSirasi;
+        set
+        {
+            _seciliKodSirasi = value;
+            foreach (var kart in Kartlar) kart.Secili = kart.Sira == value;
+        }
+    }
+
+    /// <summary>
     /// Balonun metnini değiştirir; canlı (akan) balonda saniyede 20 kez çağrılabilir. Titreme olmasın
     /// diye parça kontrolleri baştan kurulmaz: aynı sıradaki parça aynı türdeyse yalnızca yazısı
     /// güncellenir, yalnızca türü değişen veya yeni gelen parçalar için kontrol oluşturulur.
@@ -117,9 +160,21 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
             : new[] { new MetinParcasi(metin) };
 
         SuspendLayout();
+        var kartSirasi = 0;
         for (var i = 0; i < parcalar.Count; i++)
         {
             var mevcut = i < _parcalar.Count ? _parcalar[i] : null;
+
+            // Uzun kod: kart. Canlı (akan) balonda kapanış çiti henüz gelmediyse kart "yazılıyor" gösterir.
+            if (parcalar[i] is KodParcasi uzunKod && KartOlsunMu(uzunKod))
+            {
+                var yaziliyor = Mesaj is null && !uzunKod.Kapali;
+                if (mevcut is KodKarti kart) kart.Guncelle(uzunKod, kartSirasi, yaziliyor);
+                else ParcaDegistir(i, KartOlustur(uzunKod, kartSirasi, yaziliyor));
+                kartSirasi++;
+                continue;
+            }
+
             switch (parcalar[i], mevcut)
             {
                 case (MetinParcasi p, SecilebilirMetin kutu):
@@ -138,6 +193,17 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
         // Artık olmayan parçaların kontrollerini kaldır.
         while (_parcalar.Count > parcalar.Count) ParcaDegistir(_parcalar.Count - 1, null);
         ResumeLayout(false);
+    }
+
+    private bool KartOlsunMu(KodParcasi kod) => _kodKartlari && KodBilgisi.KartOlsunMu(kod.Kod);
+
+    private KodKarti KartOlustur(KodParcasi kod, int sira, bool yaziliyor)
+    {
+        var kart = new KodKarti(kod, sira, yaziliyor) { Secili = sira == _seciliKodSirasi };
+        // Sıra, kart oluşturulduktan sonra değişebilir (Guncelle); bu yüzden tıklanınca o anki sıra okunur.
+        kart.Click += (_, _) => KodAcIstendi?.Invoke(this, kart.Sira);
+        FareyiIzle(kart);
+        return kart;
     }
 
     private Control ParcaOlustur(MarkdownParcasi parca)
@@ -192,9 +258,9 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
 
     private void RenkleriUygula(Control parca)
     {
-        if (parca is KodKutusu kod)
+        if (parca is ITemaUyumlu kendiRengi)
         {
-            kod.TemaUygula();
+            kendiRengi.TemaUygula(); // kod kutusu ve kod kartı renklerini kendileri seçer
             return;
         }
         parca.BackColor = DolguRengi;
@@ -244,9 +310,12 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
         var dogal = 0;
         foreach (var parca in _parcalar)
         {
-            dogal = Math.Max(dogal, parca is KodKutusu kod
-                ? kod.DogalGenislik
-                : TextRenderer.MeasureText(parca.Text, parca.Font, new Size(icEnFazla, int.MaxValue), OlcumBicimi).Width);
+            dogal = Math.Max(dogal, parca switch
+            {
+                KodKutusu kod => kod.DogalGenislik,
+                KodKarti kart => kart.DogalGenislik,
+                _ => TextRenderer.MeasureText(parca.Text, parca.Font, new Size(icEnFazla, int.MaxValue), OlcumBicimi).Width
+            });
         }
         if (_baslik is not null)
             dogal = Math.Max(dogal, TextRenderer.MeasureText(_baslik, Tema.Kalin).Width);
@@ -264,6 +333,10 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
             if (parca is KodKutusu kod)
             {
                 kod.Boyutla(genislik);
+            }
+            else if (parca is KodKarti kart)
+            {
+                kart.Boyutla(genislik);
             }
             else if (parca is SecilebilirMetin metin)
             {

@@ -6,12 +6,13 @@ namespace Chatbot.UI;
 
 /// <summary>
 /// Ana pencere: üstte araç çubuğu (bağlantı durumu, rol ve model seçimi), solda kayıtlı sohbetler,
-/// ortada sohbet alanı, altta mesaj kutusu. Sohbet mantığı servislerdedir; form kullanıcı
+/// ortada sohbet alanı, altta mesaj kutusu, sağda (yanıtta uzun kod varsa) kod paneli. Sohbet mantığı servislerdedir; form kullanıcı
 /// etkileşimini servislere iletir ve sonucu ekrana yansıtır.
 /// Sınıf okunabilir kalsın diye "partial" ile dosyalara bölünmüştür:
 /// MainForm.cs (kurulum, kısayollar, durum), MainForm.Gonderim.cs (mesaj gönderme, akış, durdurma),
 /// MainForm.Komutlar.cs (/komutlar), MainForm.Sohbetler.cs (sol panel işlemleri),
-/// MainForm.Ayarlar.cs (sağlayıcı, modeller, rol, tema, ayarlar penceresi).
+/// MainForm.Ayarlar.cs (sağlayıcı, modeller, rol, tema, ayarlar penceresi),
+/// MainForm.KodPaneli.cs (uzun kodların gösterildiği sağdaki kod paneli).
 /// </summary>
 public sealed partial class MainForm : Form, IBildirimAlani
 {
@@ -80,6 +81,7 @@ public sealed partial class MainForm : Form, IBildirimAlani
 
         ArayuzuKur();
         OlaylariBagla();
+        KodPaneliniBagla();
         PersonaKutusunuDoldur(persona.Id);
         SohbetListesiniYenile();
         BosAciklamayiGuncelle();
@@ -103,8 +105,10 @@ public sealed partial class MainForm : Form, IBildirimAlani
         sag.Controls.Add(_girdi);
 
         // Dock sırası: Controls dizisinde sonda olan önce yerleşir. Bu yüzden Fill olan
-        // alan ilk eklenir; üst çubuk en son eklenir ve tüm genişliği kaplar.
+        // alan ilk eklenir; üst çubuk en son eklenir ve tüm genişliği kaplar. Kod paneli sağda,
+        // sohbet alanı ile mesaj kutusunun ikisinin de yanında durur.
         Controls.Add(sag);
+        Controls.Add(_kodPaneli);
         Controls.Add(_liste);
         Controls.Add(AyiriciCizgi(DockStyle.Top));
         Controls.Add(UstCubukOlustur());
@@ -199,7 +203,11 @@ public sealed partial class MainForm : Form, IBildirimAlani
         _akisZamanlayici.Tick += AkisZamanlayici_Tick;
 
         Shown += (_, _) => Calistir(ModelleriYukleAsync);
-        SizeChanged += (_, _) => DarPencereyeUyumla();
+        SizeChanged += (_, _) =>
+        {
+            DarPencereyeUyumla();
+            KodPaneliGenisliginiUyarla();
+        };
         Layout += (_, _) => DarPencereyeUyumla();
 
         _panelButonu.Click += (_, _) => Calistir(PaneliAcKapat);
@@ -229,6 +237,7 @@ public sealed partial class MainForm : Form, IBildirimAlani
         // Yanıt bittiyse bekleyen akış parçası artık gösterilmemeli; kalıcı balon geliyor.
         if (!_servis.Mesgul) _bekleyenMetin = null;
         _sohbet.GecmisiEsitle(_servis.Gecmis);
+        KodPaneliniEsitle();
         DurumSatiriniGuncelle();
     }
 
@@ -237,8 +246,15 @@ public sealed partial class MainForm : Form, IBildirimAlani
     {
         switch (keyData)
         {
+            // Esc önce süren yanıtı durdurur; yanıt yoksa açık kod panelini kapatır.
             case Keys.Escape when _bekliyor:
                 Calistir(Durdur);
+                return true;
+            case Keys.Escape when _kodPaneli.Acik:
+                Calistir(() => KodPaneliniKapat(kullanici: true));
+                return true;
+            case Keys.Control | Keys.K:
+                Calistir(KodPaneliniAcKapat);
                 return true;
             case Keys.Control | Keys.N:
                 Calistir(YeniSohbet);
@@ -265,20 +281,23 @@ public sealed partial class MainForm : Form, IBildirimAlani
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
-    /// <summary>Sol paneli kayarak açar/kapatır (☰ butonu ve Ctrl+B).</summary>
-    private void PaneliAcKapat() => _liste.Acik = !_liste.Acik;
+    /// <summary>Sol paneli kayarak açar/kapatır (☰ butonu ve Ctrl+B); kod paneli açıksa genişliği yeniden sınırlanır.</summary>
+    private void PaneliAcKapat()
+    {
+        _liste.Acik = !_liste.Acik;
+        KodPaneliGenisliginiUyarla();
+    }
 
     /// <summary>
-    /// Boş ekrandaki bir öneri çipine tıklandı: metin mesaj kutusuna yazılır. Önerinin devamını kullanıcı
-    /// yazacaksa (ör. "Bu kodu incele") imleç sona konur; değilse mesaj hemen gönderilir.
+    /// Boş ekrandaki bir öneri çipine tıklandı: metin mesaj kutusuna yazılır ve imleç sona konur.
+    /// Hemen gönderilmez; kullanıcı metni düzenleyip (ya da devamını yazıp) Enter'a basar.
     /// </summary>
-    private void OneriUygula(SohbetOnerisi oneri)
+    private void OneriUygula(Oneri oneri)
     {
         if (_bekliyor) return;
         _girdi.Kutu.Text = oneri.Metin;
         _girdi.Kutu.SelectionStart = _girdi.Kutu.TextLength;
         _girdi.Kutu.Focus();
-        if (oneri.HemenGonder) Calistir(GirdiyiIsleAsync);
     }
 
     /// <summary>Bildirimler (toast) sohbet alanının altında, mesaj kutusunun hemen üstünde ortalanır.</summary>

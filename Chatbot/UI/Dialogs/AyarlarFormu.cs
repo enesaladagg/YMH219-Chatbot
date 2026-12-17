@@ -7,7 +7,7 @@ namespace Chatbot.UI.Dialogs;
 
 /// <summary>
 /// Ayarlar penceresi: sağlayıcı (Ollama / bulut API), adresler, API anahtarı, sıcaklık, bağlam sınırı,
-/// akış, koyu tema ve "Özel" rolün talimatı. Değişiklikler bir kopya üzerinde yapılır;
+/// akış, koyu tema, kod paneli ve "Özel" rolün talimatı. Değişiklikler bir kopya üzerinde yapılır;
 /// Tamam'a basılınca <see cref="Sonuc"/> dolar, İptal'de asıl ayarlar hiç değişmez.
 /// API anahtarı ise ayarlar.json'a değil, Kaydet butonuyla ayrı bir dosyaya hemen yazılır.
 /// </summary>
@@ -44,6 +44,7 @@ internal sealed class AyarlarFormu : Form
     private readonly NumericUpDown _baglamSiniri = new();
     private readonly CheckBox _akis = new() { Text = "Yanıtı yazılırken göster (akış)", AutoSize = true };
     private readonly CheckBox _koyuTema = new() { Text = "Koyu tema", AutoSize = true };
+    private readonly CheckBox _kodPaneli = new() { Text = "Uzun kodu yan panelde göster", AutoSize = true };
     private readonly TextBox _ozelTalimat = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true };
     private readonly AnimasyonluButon _sina = new(ButonTuru.Ikincil, "Bağlantıyı sına", Simgeler.Yenile);
     private readonly Label _sinamaSonucu = new() { AutoSize = true };
@@ -61,7 +62,7 @@ internal sealed class AyarlarFormu : Form
         MaximizeBox = false;
         ShowInTaskbar = false;
         Font = Tema.Govde;
-        ClientSize = new Size(Px(600), Px(640));
+        ClientSize = new Size(Px(600), Px(690));
 
         ArayuzuKur();
         DegerleriYukle();
@@ -162,6 +163,8 @@ internal sealed class AyarlarFormu : Form
 
         Bolum(tablo, "Görünüm ve rol");
         Satir(tablo, "", _koyuTema);
+        _ipucu.SetToolTip(_kodPaneli, "Açıkken 4 satırdan uzun kodlar sohbette küçük bir kart olarak görünür ve sağdaki kod panelinde açılır (Ctrl+K).");
+        Satir(tablo, "", _kodPaneli);
         _ozelTalimat.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _ozelTalimat.Height = Px(90);
         _ozelTalimat.PlaceholderText = "\"Özel\" rol seçildiğinde modele verilecek talimat. Ör: Sen bir matematik öğretmenisin…";
@@ -254,6 +257,7 @@ internal sealed class AyarlarFormu : Form
         _baglamSiniri.Value = Math.Clamp(_ayarlar.BaglamMesajSiniri, Ayarlar.EnAzBaglamMesaji, Ayarlar.EnFazlaBaglamMesaji);
         _akis.Checked = _ayarlar.AkisAcik;
         _koyuTema.Checked = _ayarlar.KoyuTema;
+        _kodPaneli.Checked = _ayarlar.KodPaneliKullan;
         _ozelTalimat.Text = _ayarlar.OzelTalimat;
         _anahtarKaydet.Enabled = false;
         AnahtarBilgisiniGuncelle();
@@ -313,6 +317,7 @@ internal sealed class AyarlarFormu : Form
         yeni.BaglamMesajSiniri = (int)_baglamSiniri.Value;
         yeni.AkisAcik = _akis.Checked;
         yeni.KoyuTema = _koyuTema.Checked;
+        yeni.KodPaneliKullan = _kodPaneli.Checked;
         yeni.OzelTalimat = _ozelTalimat.Text.Trim();
 
         // Dogrula() geçersiz adresi sessizce varsayılana çevirirdi; kullanıcıya açıkça söylemek daha iyi.

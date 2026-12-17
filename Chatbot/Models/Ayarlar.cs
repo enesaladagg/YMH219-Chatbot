@@ -43,10 +43,19 @@ public sealed class Ayarlar
     public int? PencereGenisligi { get; set; }
     public int? PencereYuksekligi { get; set; }
 
-    /// <summary>Geçersiz veya eksik değerleri varsayılana ya da izin verilen aralığa çeker.</summary>
+    /// <summary>
+    /// Uzun kod blokları sohbette küçük bir kart olarak gösterilip sağdaki kod panelinde mi açılsın?
+    /// false ise eskisi gibi tüm kod sohbetin içinde gösterilir.
+    /// </summary>
+    public bool KodPaneliKullan { get; set; } = true;
+
+    /// <summary>Kod panelinin kullanıcının sürükleyerek ayarladığı genişliği (piksel); null ise pencereye göre seçilir.</summary>
+    public int? KodPaneliGenisligi { get; set; }
+
     /// <summary>Ayarlar penceresi değişiklikleri bir kopya üzerinde yapar; İptal edilirse asıl ayarlar bozulmaz.</summary>
     public Ayarlar Kopya() => (Ayarlar)MemberwiseClone();
 
+    /// <summary>Geçersiz veya eksik değerleri varsayılana ya da izin verilen aralığa çeker.</summary>
     public void Dogrula()
     {
         if (!Enum.IsDefined(SaglayiciTuru)) SaglayiciTuru = SaglayiciTuru.Ollama;
@@ -68,7 +77,10 @@ public sealed class Ayarlar
             PencereGenisligi = null;
             PencereYuksekligi = null;
         }
+        if (KodPaneliGenisligi is { } kod && !BoyutGecerli(kod, EnKucukKodPaneliGenisligi)) KodPaneliGenisligi = null;
     }
+
+    public const int EnKucukKodPaneliGenisligi = 200;
 
     private static string GecerliAdres(string? adres, string varsayilan)
     {

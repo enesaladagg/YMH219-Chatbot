@@ -171,4 +171,43 @@ public class AyarDeposuTestleri : IDisposable
         Assert.Equal(korunur ? genislik : null, ayarlar.PencereGenisligi);
         Assert.Equal(korunur ? yukseklik : null, ayarlar.PencereYuksekligi);
     }
+
+    [Fact]
+    public void KodPaneliAyarlari_VarsayilanAcikVeKaydedilir()
+    {
+        Assert.True(new Ayarlar().KodPaneliKullan);
+        Assert.Null(new Ayarlar().KodPaneliGenisligi);
+
+        var depo = new AyarDeposu(_gecici.Klasor);
+        Assert.True(depo.Kaydet(new Ayarlar { KodPaneliKullan = false, KodPaneliGenisligi = 520 }));
+        var okunan = new AyarDeposu(_gecici.Klasor).Yukle();
+
+        Assert.False(okunan.KodPaneliKullan);
+        Assert.Equal(520, okunan.KodPaneliGenisligi);
+    }
+
+    [Fact]
+    public void KodPaneliAyarlari_EskiDosyadaYoksaVarsayilanKullanilir()
+    {
+        File.WriteAllText(_gecici.Klasor.Yol(AyarDeposu.DosyaAdi), "{ \"KoyuTema\": true }");
+
+        var okunan = new AyarDeposu(_gecici.Klasor).Yukle();
+
+        Assert.True(okunan.KoyuTema);
+        Assert.True(okunan.KodPaneliKullan);
+        Assert.Null(okunan.KodPaneliGenisligi);
+    }
+
+    [Theory]
+    [InlineData(480, true)]
+    [InlineData(50, false)]
+    [InlineData(-5, false)]
+    [InlineData(50_000, false)]
+    public void Dogrula_AnlamsizKodPaneliGenisliginiUnutur(int genislik, bool korunur)
+    {
+        var ayarlar = new Ayarlar { KodPaneliGenisligi = genislik };
+        ayarlar.Dogrula();
+
+        Assert.Equal(korunur ? genislik : null, ayarlar.KodPaneliGenisligi);
+    }
 }

@@ -23,4 +23,16 @@ internal static class Simgeler
     public const string Egitim = "";
     public const string Soru = "";
     public const string Kaydet = "";
+    public const string Kopyala = "\uE8C8";
+    public const string Kapat = "\uE711";
+    public const string Onceki = "\uE76B";
+    public const string Sonraki = "\uE76C";
+    public const string PaneldeAc = "\uE8A7";
+    public const string Eposta = "\uE715";
+    public const string Kalem = "\uE70F";
+    public const string Takvim = "\uE787";
+    public const string Ampul = "\uEA80";
+    public const string Ceviri = "\uE8C1";
+    public const string HesapMakinesi = "\uE8EF";
+    public const string Ev = "\uE80F";
 }

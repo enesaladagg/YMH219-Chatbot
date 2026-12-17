@@ -112,6 +112,7 @@ public sealed partial class MainForm
             {
                 BeklemeModu(false);
                 _sohbet.CanliBitir();
+                KodPaneliniEsitle();
                 _girdi.Kutu.Focus();
             }
         }
@@ -123,7 +124,9 @@ public sealed partial class MainForm
     private void AkisZamanlayici_Tick(object? sender, EventArgs e)
     {
         var metin = Interlocked.Exchange(ref _bekleyenMetin, null);
-        if (metin is not null && _bekliyor) _sohbet.CanliGuncelle(metin);
+        if (metin is null || !_bekliyor) return;
+        _sohbet.CanliGuncelle(metin);
+        CanliKoduGuncelle(); // yanıtta uzun kod varsa kod paneli de canlı güncellenir
     }
 
     /// <summary>Gönder butonu "Durdur" iken veya Esc'ye basılınca o anki isteği iptal eder.</summary>
@@ -141,6 +144,7 @@ public sealed partial class MainForm
         _sohbet.EylemlerAcik = !bekliyor;
         if (bekliyor)
         {
+            KodPaneliYanitBasladi();
             _akisZamanlayici.Start();
         }
         else

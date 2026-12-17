@@ -22,12 +22,13 @@ internal sealed class GirdiAlani : Panel, ITemaUyumlu
     public const string KisayolMetni =
         "Enter: gönder\n" +
         "Shift+Enter: yeni satır\n" +
-        "Esc: yanıtı durdur\n" +
+        "Esc: yanıtı durdur / kod panelini kapat\n" +
         "Ctrl+N: yeni sohbet\n" +
         "Ctrl+L: sohbeti temizle\n" +
         "Ctrl+T: açık/koyu tema\n" +
         "Ctrl+F: sohbetlerde ara\n" +
         "Ctrl+B: sohbetler panelini aç/kapat\n" +
+        "Ctrl+K: kod panelini aç/kapat\n" +
         "F5: bağlantıyı yenile\n" +
         "Ctrl+,: ayarlar\n" +
         "/yardim: komut listesi";
