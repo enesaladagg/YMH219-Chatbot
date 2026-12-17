@@ -45,9 +45,22 @@ Geliştirme ve ekran görüntüleri **Ollama + qwen2.5:3b** ile yapılmıştır.
 - **Ayarlar penceresi:** sağlayıcı (Ollama / bulut), adresler, API anahtarı, sıcaklık (yaratıcılık), bağlam sınırı, akış açık/kapalı, koyu tema, özel rol talimatı ve **Bağlantıyı sına**
 - **Açık / koyu tema** (çalışırken değişir), bağlantı durumu göstergesi, pencere boyutunun hatırlanması
 - Ayrıntılı hata sınıflandırması: bağlantı yok, zaman aşımı, model bulunamadı, geçersiz anahtar, istek sınırı, sunucu hatası, bozuk yanıt
-- 355 otomatik test (xUnit); sahte HTTP sunucusuyla Ollama'sız çalışır, Ollama açıksa gerçek modelle uçtan uca testler de çalışır
+- 384 otomatik test (xUnit); sahte HTTP sunucusuyla Ollama'sız çalışır, Ollama açıksa gerçek modelle uçtan uca testler de çalışır
+
+**Arayüz ve animasyonlar**
+- **Animasyonlu butonlar:** üzerine gelince yumuşak renk geçişi, basınca hafif içe çökme, birincil butonlarda tıklanan noktadan yayılan dalga, klavyeyle gezinirken görünür odak halkası; iki temada da okunabilen pasif görünüm
+- **Gönder / Durdur:** yanıt beklenirken buton renk geçişiyle kırmızı "Durdur"a dönüşür, çevresinde dönen halka yanıtın sürdüğünü gösterir
+- **Karşılama ekranı:** boş sohbette tek tıkla başlanabilen öneri çipleri ("Kapsüllemeyi örnekle açıkla", "Bu kodu incele", "Bir metni özetle", "Sınav için bana soru sor")
+- Yeni mesajlar kısa bir kayarak belirme animasyonuyla gelir (kayıtlı sohbet açılırken ve akış sırasında yapılmaz)
+- Sohbetler paneli kayarak açılır/kapanır (☰ veya `Ctrl+B`); açık sohbetin solunda vurgu çubuğu görünür
+- "Panoya kopyalandı", "Sohbet kaydedildi" gibi geri bildirimler pencerenin altında beliren ve kendiliğinden sönen bildirimle gösterilir
+- Bağlantı denetlenirken durum noktası nabız gibi atar
+- Tüm animasyonlar **tek bir ortak zamanlayıcı** (~60 fps) ve yumuşatma eğrileriyle çalışır; hiçbir şey hareket etmiyorken zamanlayıcı durur, boşta işlemci harcanmaz. Windows'ta "Animasyon efektleri" kapalıysa animasyonlar atlanır
+- Tutarlı tasarım: 4/8/12/16/24 boşluk ölçeği, ortak köşe yarıçapları, yazı tipi hiyerarşisi; tüm simge butonlarında kısayol ipuçları
 
 ## Ekran Görüntüleri
+
+![Karşılama ekranı](docs/screenshots/bos-ekran.png)
 
 | Koyu tema | Komutlar |
 |---|---|
@@ -130,6 +143,9 @@ dotnet test
 | `Ctrl+L` | Geçmişi temizle |
 | `Ctrl+T` | Açık / koyu tema |
 | `Ctrl+F` | Sohbetlerde ara (Esc temizler) |
+| `Ctrl+B` | Sohbetler panelini aç / kapat |
+| `F5` | Bağlantıyı ve model listesini yenile |
+| `Ctrl+,` | Ayarlar |
 
 | Komut | İşlem |
 |---|---|
@@ -163,7 +179,8 @@ Chatbot/
 │  └─ ApiAnahtariOkuyucu.cs, SaglayiciFabrikasi.cs        Anahtarın bulunması, sağlayıcı seçimi
 └─ UI/
    ├─ MainForm*.cs            Ana pencere (partial: gönderim, komutlar, sohbetler, ayarlar)
-   ├─ Controls/               Mesaj balonu, sohbet paneli, girdi alanı, sohbet listesi…
+   ├─ Animasyonlar/          Ortak zamanlayıcı (Animator), yumuşatma eğrileri, animasyonlu değerler
+   ├─ Controls/               Animasyonlu buton, Gönder/Durdur, mesaj balonu, kod kutusu, sohbet paneli, bildirim…
    ├─ Dialogs/                Ayarlar ve metin girişi pencereleri
    └─ Tema.cs                 Açık/koyu renkler ve ölçekleme
 Chatbot.Tests/                xUnit testleri, sahte sağlayıcı ve sahte HTTP sunucusu

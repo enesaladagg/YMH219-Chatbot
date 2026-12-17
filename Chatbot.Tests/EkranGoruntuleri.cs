@@ -58,6 +58,9 @@ public class EkranGoruntuleri
             await Cagir(form, "ModelleriYukleAsync");
             Cagir(form, "PersonaSec", "ntp-ders", true, true);
 
+            // Boş sohbet: karşılama ve öneri çipleri.
+            await Cek(form, hedef, "bos-ekran");
+
             await Gonder(form, "C#'ta kapsülleme nedir? İki cümleyle açıkla.");
             await Gonder(form, "Az önce anlattığını bir Ogrenci sınıfında göster. En fazla 8 satır kod yaz, açıklama ekleme.");
             UsteKaydir(form);
