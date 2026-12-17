@@ -51,6 +51,20 @@ internal class AnimasyonluButon : Button, ITemaUyumlu
     private ButonTuru _tur;
     private string _simge = "";
 
+    /// <summary>
+    /// true ise buton tıklanınca odağı almaz (ör. kod panelindeki butonlar mesaj kutusundaki imleci çalmasın).
+    /// TabStop=false yalnızca Tab tuşunu etkiler; fareyle tıklamada odağı engelleyen Selectable stilidir.
+    /// </summary>
+    public bool OdakAlmaz
+    {
+        get => !GetStyle(ControlStyles.Selectable);
+        set
+        {
+            SetStyle(ControlStyles.Selectable, !value);
+            TabStop = !value;
+        }
+    }
+
     public AnimasyonluButon(ButonTuru tur, string metin = "", string simge = "")
     {
         // Kendi çizimimiz, çift tamponla (titreme olmasın) ve boyut değişince baştan.

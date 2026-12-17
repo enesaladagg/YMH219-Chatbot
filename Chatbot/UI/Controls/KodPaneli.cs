@@ -53,7 +53,7 @@ internal sealed class KodPaneli : Panel, ITemaUyumlu
         {
             buton.Size = new Size(Tema.Px(this, 32), Tema.Px(this, 32));
             // Butonlar odağı mesaj kutusundan çalmasın; klavyeden Ctrl+K ve Esc ile kullanılır.
-            buton.TabStop = false;
+            buton.OdakAlmaz = true;
             _ust.Controls.Add(buton);
         }
         _onceki.Size = _sonraki.Size = new Size(Tema.Px(this, 26), Tema.Px(this, 26));

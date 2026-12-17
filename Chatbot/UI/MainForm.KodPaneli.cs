@@ -47,8 +47,19 @@ public sealed partial class MainForm
 
     private void KodKartiTiklandi(KodAcmaIstegi istek)
     {
-        if (_bekliyor) _kodBuYanittaElleSecildi = true;
+        ElleAcildi();
         KodPanelindeGoster(istek.Balon, istek.Sira);
+    }
+
+    /// <summary>
+    /// Kullanıcı paneli yanıt sürerken kendisi açtı: seçimine dokunulmasın ama daha önce kapattıysa
+    /// "bu yanıtta kapatıldı" bilgisi silinsin ki canlı kod panelde büyümeye devam etsin.
+    /// </summary>
+    private void ElleAcildi()
+    {
+        if (!_bekliyor) return;
+        _kodBuYanittaElleSecildi = true;
+        _kodPaneliBuYanittaKapatildi = false;
     }
 
     /// <summary>Balonun <paramref name="sira"/>'daki kodunu panelde gösterir (gerekirse paneli açar) ve kartını vurgular.</summary>
@@ -78,7 +89,10 @@ public sealed partial class MainForm
         if (_kodBalonu is { IsDisposed: false } balon) balon.SeciliKodSirasi = null;
         _kodBalonu = null;
         _kodBalonuCanli = false;
+        // Odak panelin içindeyken kapatılırsa (kod metni veya buton), mesaj kutusuna geri verilir.
+        var odakPaneldeydi = _kodPaneli.ContainsFocus;
         _kodPaneli.AcikAyarla(false, animasyonlu);
+        if (odakPaneldeydi) _girdi.Kutu.Focus();
     }
 
     /// <summary>
@@ -99,7 +113,7 @@ public sealed partial class MainForm
                 : "Kod paneli Ayarlar'dan kapatılmış.", BildirimTuru.Bilgi);
             return;
         }
-        if (_bekliyor) _kodBuYanittaElleSecildi = true;
+        ElleAcildi();
         KodPanelindeGoster(balon, balon.KodBloklari.Count - 1);
     }
 
