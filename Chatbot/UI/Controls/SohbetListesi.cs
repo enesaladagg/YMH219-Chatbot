@@ -183,6 +183,9 @@ internal sealed class SohbetListesi : Panel, ITemaUyumlu
     }
 
     /// <summary>Arama kutusundaki metin. Boşsa tüm sohbetler listelenir.</summary>
+    /// <summary>Arama kutusu odakta ve içinde metin varsa Esc aramayı temizlemek için kullanılır.</summary>
+    public bool AramaEscIsleyecek => _arama.Kutu.Focused && _arama.Kutu.TextLength > 0;
+
     public string AramaMetni
     {
         get => _arama.Metin;

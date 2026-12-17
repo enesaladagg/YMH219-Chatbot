@@ -241,16 +241,25 @@ public sealed partial class MainForm : Form, IBildirimAlani
         DurumSatiriniGuncelle();
     }
 
+    /// <summary>Odaktaki kontrol Esc'yi kendisi işliyorsa true: metin içeren arama kutusu veya açık bir açılır liste.</summary>
+    private bool EscOdaktakiKontrolunMu()
+    {
+        Control? odak = ActiveControl;
+        while (odak is ContainerControl kap && kap.ActiveControl is not null) odak = kap.ActiveControl;
+        return odak is ComboBox { DroppedDown: true } || _liste.AramaEscIsleyecek;
+    }
+
     /// <summary>Klavye kısayolları. Metin kutusu odaktayken de çalışsınlar diye formda yakalanır.</summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         switch (keyData)
         {
             // Esc önce süren yanıtı durdurur; yanıt yoksa açık kod panelini kapatır.
+            // Ancak Esc'yi kendisi kullanan bir kontrol odaktaysa (dolu arama kutusu, açık açılır liste) ona bırakılır.
             case Keys.Escape when _bekliyor:
                 Calistir(Durdur);
                 return true;
-            case Keys.Escape when _kodPaneli.Acik:
+            case Keys.Escape when _kodPaneli.Acik && !EscOdaktakiKontrolunMu():
                 Calistir(() => KodPaneliniKapat(kullanici: true));
                 return true;
             case Keys.Control | Keys.K:
