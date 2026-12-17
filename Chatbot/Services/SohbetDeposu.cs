@@ -82,6 +82,24 @@ public sealed class SohbetDeposu
     }
 
     /// <summary>
+    /// Kayıtlı bütün sohbet dosyalarını ({id}.json) siler; klasördeki başka dosyalara dokunmaz.
+    /// </summary>
+    /// <returns>Silinen sohbet sayısı.</returns>
+    /// <exception cref="IOException">Bir dosya silinemezse (o ana kadar silinenler silinmiş kalır).</exception>
+    public int TumunuSil()
+    {
+        if (!Directory.Exists(Klasor)) return 0;
+        var sayi = 0;
+        foreach (var dosya in Directory.EnumerateFiles(Klasor, "*.json").ToList())
+        {
+            if (!Guid.TryParse(Path.GetFileNameWithoutExtension(dosya), out _)) continue;
+            File.Delete(dosya);
+            sayi++;
+        }
+        return sayi;
+    }
+
+    /// <summary>
     /// İlk kullanıcı mesajından kısa, tek satırlık başlık üretir: satır sonları ve fazla boşluklar
     /// tek boşluğa iner, 40 karakterden uzunsa kesilip sonuna "…" eklenir.
     /// </summary>

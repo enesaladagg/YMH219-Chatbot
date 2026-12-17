@@ -125,6 +125,19 @@ public sealed class SohbetOturumu
         return silindi;
     }
 
+    /// <summary>Kayıtlı bütün sohbetleri siler ve yeni, boş bir sohbet başlatır (Ayarlar → Veriler ve gizlilik).</summary>
+    /// <returns>Silinen sohbet sayısı.</returns>
+    /// <exception cref="IOException">Bir dosya silinemezse.</exception>
+    public int TumunuSil()
+    {
+        var sayi = _depo.TumunuSil();
+        YeniBaslat();
+        return sayi;
+    }
+
+    /// <summary>Kayıtlı sohbet sayısı.</summary>
+    public int KayitliSayisi() => _depo.Listele().Count;
+
     /// <summary>Kayıtlı bir sohbeti (açık olanı da) dışa aktarmak için okur.</summary>
     public Sohbet? Oku(Guid id) => id == Guncel.Id ? AnlikKopya() : _depo.Yukle(id);
 

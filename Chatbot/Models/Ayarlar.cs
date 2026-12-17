@@ -30,7 +30,14 @@ public sealed class Ayarlar
 
     public double Sicaklik { get; set; } = VarsayilanSicaklik;
     public int BaglamMesajSiniri { get; set; } = VarsayilanBaglamMesajSiniri;
+    /// <summary>
+    /// Eski sürümlerden kalan koyu tema bayrağı. Yeni tercih <see cref="TemaModu"/>'dur; bu alan geriye uyumluluk için
+    /// okunur (TemaModu yoksa) ve uygulanan temaya göre güncel tutulur.
+    /// </summary>
     public bool KoyuTema { get; set; }
+
+    /// <summary>Açık / Koyu / Sistem. Eski ayar dosyalarında yoktur (null); Dogrula() onu KoyuTema'dan türetir.</summary>
+    public TemaModu? TemaModu { get; set; }
     public string SonPersonaId { get; set; } = PersonaKatalogu.VarsayilanId;
 
     /// <summary>"Özel" rolün sistem talimatı; kullanıcı Ayarlar'dan yazar.</summary>
@@ -59,6 +66,7 @@ public sealed class Ayarlar
     public void Dogrula()
     {
         if (!Enum.IsDefined(SaglayiciTuru)) SaglayiciTuru = SaglayiciTuru.Ollama;
+        if (TemaModu is not { } mod || !Enum.IsDefined(mod)) TemaModu = KoyuTema ? Models.TemaModu.Koyu : Models.TemaModu.Acik;
         OllamaAdresi = GecerliAdres(OllamaAdresi, OllamaSaglayici.VarsayilanAdres);
         BulutAdresi = GecerliAdres(BulutAdresi, VarsayilanBulutAdresi);
         SonModel = SonModel?.Trim() ?? "";
@@ -81,6 +89,15 @@ public sealed class Ayarlar
     }
 
     public const int EnKucukKodPaneliGenisligi = 200;
+
+    /// <summary>Seçilen tema koyu mu? "Sistem" seçiliyse Windows'un ayarına (<paramref name="sistemKoyu"/>) bakılır.</summary>
+    public bool KoyuMu(bool sistemKoyu) => TemaModu switch
+    {
+        Models.TemaModu.Koyu => true,
+        Models.TemaModu.Sistem => sistemKoyu,
+        Models.TemaModu.Acik => false,
+        _ => KoyuTema
+    };
 
     private static string GecerliAdres(string? adres, string varsayilan)
     {

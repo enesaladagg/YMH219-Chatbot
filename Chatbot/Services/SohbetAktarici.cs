@@ -41,6 +41,41 @@ public static class SohbetAktarici
         return md.ToString();
     }
 
+    /// <summary>
+    /// Kayıtlı bütün sohbetleri hedef klasöre ayrı ayrı Markdown dosyası olarak yazar:
+    /// "2026-12-17_Kalıtım nedir_.md". Aynı adlı dosya varsa sonuna (2), (3)... eklenir; hiçbir dosyanın üzerine yazılmaz.
+    /// </summary>
+    /// <returns>Yazılan dosya sayısı.</returns>
+    /// <exception cref="IOException">Klasör veya dosya yazılamazsa.</exception>
+    /// <exception cref="UnauthorizedAccessException">Klasöre yazma izni yoksa.</exception>
+    public static int TumunuMarkdownYaz(SohbetDeposu depo, string hedefKlasor)
+    {
+        ArgumentNullException.ThrowIfNull(depo);
+        Directory.CreateDirectory(hedefKlasor);
+        var sayi = 0;
+        foreach (var ozet in depo.Listele())
+        {
+            var sohbet = depo.Yukle(ozet.Id);
+            if (sohbet is null) continue;
+
+            var ad = $"{sohbet.OlusturmaZamani:yyyy-MM-dd}_{GuvenliDosyaAdi(sohbet.Baslik)}";
+            var yol = Path.Combine(hedefKlasor, ad + ".md");
+            for (var i = 2; File.Exists(yol); i++) yol = Path.Combine(hedefKlasor, $"{ad} ({i}).md");
+
+            File.WriteAllText(yol, DisaAktarMarkdown(sohbet), new UTF8Encoding(false));
+            sayi++;
+        }
+        return sayi;
+    }
+
+    /// <summary>Dosya adında kullanılamayan karakterleri "_" yapar: "C# nedir?" → "C# nedir_". En fazla 60 karakter.</summary>
+    public static string GuvenliDosyaAdi(string? baslik)
+    {
+        var gecersiz = Path.GetInvalidFileNameChars();
+        var ad = new string((baslik ?? "").Select(c => gecersiz.Contains(c) ? '_' : c).ToArray()).Trim();
+        return ad.Length == 0 ? "sohbet" : ad[..Math.Min(ad.Length, 60)].TrimEnd();
+    }
+
     /// <summary>Sohbeti tek başına bir JSON dosyasına yazar.</summary>
     /// <exception cref="IOException">Dosya yazılamazsa.</exception>
     /// <exception cref="UnauthorizedAccessException">Klasöre yazma izni yoksa.</exception>
