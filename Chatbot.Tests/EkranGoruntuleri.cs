@@ -84,6 +84,10 @@ public class EkranGoruntuleri
             Cagir(form, "BaglantiKartiniGuncelle");
             await KartlaCek(form, hedef, "baglanti-bilgisi");
 
+            // Rol seçimi: üst çubuktaki rol menüsü açık, imleç "Kod İnceleyici"nin üzerinde. Menü de gerçekten açılmaz;
+            // içeriği ayrı çizilip butonun altına yerleştirilir.
+            await MenuyleCek(form, hedef, "rol-secimi", "_personaSecici", vurgulu: 2);
+
             form.TemayiDegistir(true);
             UsteKaydir(form);
             await Cek(form, hedef, "sohbet-koyu-tema");
@@ -223,6 +227,44 @@ public class EkranGoruntuleri
             g.DrawImage(kartBmp, x, y);
             using var kalem = new Pen(Tema.Cizgi);
             g.DrawRectangle(kalem, x - 1, y - 1, kart.Width + 1, kart.Height + 1);
+        }
+        bmp.Save(Path.Combine(hedef, ad + ".png"), ImageFormat.Png);
+    }
+
+    /// <summary>Ana pencereyi, seçici butonun menüsü altında açıkmış gibi (yuvarlak köşeli, gölgeli) kaydeder.</summary>
+    private static async Task MenuyleCek(MainForm form, string hedef, string ad, string seciciAlani, int vurgulu)
+    {
+        await Task.Delay(500);
+        var secici = (Chatbot.UI.Controls.SeciciButonu)Alan(form, seciciAlani)!;
+        var menu = secici.Menu;
+        Tema.AgacaUygula(menu);
+        menu.Width = Math.Max(secici.Width, Tema.Px(secici, secici.MenuGenisligi));
+        menu.Ogeler = secici.Ogeler;
+        menu.SeciliId = secici.SeciliId;
+        menu.VurguluIndeks = vurgulu;
+
+        using var bmp = PencereGoruntusu(form);
+        using var menuBmp = new Bitmap(menu.Width, menu.Height);
+        menu.DrawToBitmap(menuBmp, new Rectangle(Point.Empty, menu.Size));
+        var ekran = secici.PointToScreen(secici.MenuKonumu());
+        var x = ekran.X - form.Left + 1;
+        var y = ekran.Y - form.Top + 1;
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            for (var i = 10; i >= 1; i--)
+            {
+                using var golge = new SolidBrush(Color.FromArgb(5, 0, 0, 0));
+                using var golgeYolu = Tema.Yuvarlak(new RectangleF(x - i + 1, y - i + 5, menu.Width + 2 * i, menu.Height + 2 * i), 8 + i);
+                g.FillPath(golge, golgeYolu);
+            }
+            // Windows 11'in yuvarlak köşeli açılır penceresi gibi kırpılır ve ince kenarlıkla çevrilir.
+            using var yol = Tema.Yuvarlak(new RectangleF(x - 1, y - 1, menu.Width + 2, menu.Height + 2), 8);
+            g.SetClip(yol);
+            g.DrawImage(menuBmp, x, y);
+            g.ResetClip();
+            using var kalem = new Pen(Tema.Cizgi);
+            g.DrawPath(kalem, yol);
         }
         bmp.Save(Path.Combine(hedef, ad + ".png"), ImageFormat.Png);
     }

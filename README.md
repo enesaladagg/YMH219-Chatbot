@@ -40,17 +40,18 @@ Geliştirme ve ekran görüntüleri **Ollama + qwen2.5:3b** ile yapılmıştır.
 
 **Ek olarak eklenenler**
 - **Akışlı yanıt (streaming):** yanıt model ürettikçe ekranda yazılır; **Durdur** düğmesi veya `Esc` ile kesilebilir, gelen kısım "(yanıt durduruldu)" notuyla saklanır
-- Her yanıtın altında saat, **Kopyala** ve son yanıtta **Yeniden üret**
+- **Mesaj eylemleri:** yanıtların altında saat ve hız ("02:17 · 94 token/sn") ile simge butonları: **Kopyala** (tıklayınca onay işaretine dönüşür), **Ayrıntılar** (i: model, token, hız, toplam süre, yükleme süresi) ve son yanıtta **Yeniden üret**. Kendi mesajınızı **Düzenle** ile kutuya geri alabilir, hata balonundan **Tekrar dene** ile isteği yeniden gönderebilirsiniz
+- **Rol ve model seçimi:** üst çubuktaki seçiciler açılınca simgeli, açıklamalı ve seçili öğesi işaretli bir menü kartı gösterir; model menüsünde boyut (3.1B), nicemleme ve "yüklü · GPU" bilgisi yer alır. Tamamen klavyeyle kullanılabilir (Tab, Enter, ↑/↓, Esc); fare tekerleği seçimi yanlışlıkla değiştirmez
 - **Kod paneli (Claude tarzı):** yanıttaki 4 satırdan uzun kodlar sohbette küçük bir kart olarak görünür, kodun kendisi sağdaki panelde satır numaralarıyla açılır; yazı sohbette, kod panelde kalır. Yanıt akarken panel kendiliğinden açılır ve kod canlı büyür. Panelde **Kopyala**, dile göre uzantı öneren **Farklı kaydet…** (python → .py, csharp → .cs) ve birden çok kod varsa ‹ 1/3 › geçişi bulunur; panelin genişliği sol kenarından sürüklenerek ayarlanır ve hatırlanır. Kısa kodlar sohbetin içinde eş aralıklı bir kutuda kalır
 - **Sohbetlerde arama:** yan paneldeki "Sohbetlerde ara…" kutusu (`Ctrl+F`) kayıtlı sohbetleri başlığa ve mesaj içeriğine göre yazarken süzer; büyük/küçük harf ve Türkçe karakterler önemsenmez ("ogrenci" → "Öğrenci"), birden çok sözcük yazılırsa hepsi aranır, bulunan yerin kısa alıntısı listede gösterilir
 - **Sohbet komutları:** `/yardim`, `/temizle`, `/yeni`, `/model`, `/rol`, `/sicaklik`, `/kaydet`, `/disaaktar`, `/tekrar`; yanlış yazılan komut için öneri ("/temzle" → "/temizle?")
 - **Bağlam yönetimi:** modele en fazla N mesaj (varsayılan 20) ve belirli bir karakter sınırı gönderilir; dışarıda kalan eski mesaj sayısı durum satırında gösterilir
 - **Bağlantı bilgisi:** üst çubuktaki *Ollama · bu bilgisayarda* yazısına tıklayınca Ollama sürümü, model (Qwen2 · 3.1B parametre · Q4_K_M), modelin GPU/CPU'da çalıştığı, sunucu gecikmesi ve son yanıtın hızı görünür; *Yeniden sına* ile ölçüm tekrarlanır
-- **Yanıt ölçümleri:** her yanıtın altında gerçek değerler: `qwen2.5:3b · 142 token · 38 token/sn · 3,7 sn` (ilk yanıtta model yükleme süresi de)
+- **Yanıt ölçümleri:** her yanıt için gerçek değerler Ollama'dan alınır (ör. `qwen2.5:3b · 142 token · 38 token/sn · 3,7 sn`, ilk yanıtta model yükleme süresi de); kısa hâli yanıtın altında, tamamı (i) butonunda
 - **Ayarlar penceresi** altı bölümden oluşur: **Bağlantı** (sağlayıcı kartları, adres doğrulama, *Bağlantıyı sına*: sürüm · model sayısı · gecikme), **Model ve yanıtlar** (varsayılan model ve bilgisi, Kesin ↔ Yaratıcı sıcaklık kaydırıcısı, bağlam sınırı, akış ve kod paneli anahtarları), **Görünüm** (Açık / Koyu / **Sistem**; seçim anında önizlenir, İptal geri alır), **Roller** (hazır roller ve karakter sayaçlı özel talimat), **Veriler ve gizlilik** (veri klasörü, tüm sohbetleri Markdown olarak dışa aktarma, onaylı *Tüm sohbetleri sil*, API anahtarı), **Hakkında** (sürüm, öğrenci bilgisi, teknolojiler, GitHub, kısayollar)
 - **Açık / koyu / sistem teması** (çalışırken değişir; Sistem, Windows temasını izler), logo ve asistan simgesi, model listesinde boyut rozeti (3.1B), Gönder butonu mesaj kutusunun içinde, uzun metinde karakter sayacı, pencere boyutunun hatırlanması
 - Ayrıntılı hata sınıflandırması: bağlantı yok, zaman aşımı, model bulunamadı, geçersiz anahtar, istek sınırı, sunucu hatası, bozuk yanıt
-- 539 otomatik test (xUnit); sahte HTTP sunucusuyla Ollama'sız çalışır, Ollama açıksa gerçek modelle uçtan uca testler de çalışır
+- 573 otomatik test (xUnit); sahte HTTP sunucusuyla Ollama'sız çalışır, Ollama açıksa gerçek modelle uçtan uca testler de çalışır
 
 **Arayüz ve animasyonlar**
 - **Animasyonlu butonlar:** üzerine gelince yumuşak renk geçişi, basınca hafif içe çökme, birincil butonlarda tıklanan noktadan yayılan dalga, klavyeyle gezinirken görünür odak halkası; iki temada da okunabilen pasif görünüm
@@ -73,13 +74,17 @@ Geliştirme ve ekran görüntüleri **Ollama + qwen2.5:3b** ile yapılmıştır.
 |---|---|
 | ![Koyu tema](docs/screenshots/sohbet-koyu-tema.png) | ![Komutlar](docs/screenshots/komutlar.png) |
 
-| Bağlantı bilgisi | Ayarlar |
+| Rol seçimi | Bağlantı bilgisi |
 |---|---|
-| ![Bağlantı bilgisi](docs/screenshots/baglanti-bilgisi.png) | ![Ayarlar](docs/screenshots/ayarlar-model.png) |
+| ![Rol seçimi](docs/screenshots/rol-secimi.png) | ![Bağlantı bilgisi](docs/screenshots/baglanti-bilgisi.png) |
 
-| Ayarlar (Bağlantı) | Servise ulaşılamadığında |
+| Ayarlar (Model ve yanıtlar) | Ayarlar (Bağlantı) |
 |---|---|
-| ![Ayarlar](docs/screenshots/ayarlar.png) | ![Bağlantı hatası](docs/screenshots/baglanti-hatasi.png) |
+| ![Ayarlar - model](docs/screenshots/ayarlar-model.png) | ![Ayarlar - bağlantı](docs/screenshots/ayarlar.png) |
+
+| Servise ulaşılamadığında |
+|---|
+| ![Bağlantı hatası](docs/screenshots/baglanti-hatasi.png) |
 
 ## Kullanılan Teknolojiler
 
