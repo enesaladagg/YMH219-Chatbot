@@ -16,7 +16,7 @@ internal sealed class GirdiAlani : Panel, ITemaUyumlu
     private readonly Label _durum = new() { Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label _sayac = new() { Dock = DockStyle.Right, AutoSize = true, TextAlign = ContentAlignment.MiddleRight, Visible = false };
     private readonly Panel _butonSutunu = new() { Dock = DockStyle.Right };
-    private readonly Label _yardim = new() { Text = "Kısayollar (?)", Dock = DockStyle.Right, AutoSize = true, TextAlign = ContentAlignment.MiddleRight, Cursor = Cursors.Help };
+    private readonly AnimasyonluButon _yardim = new(ButonTuru.KucukSimge, "Kısayollar", Simgeler.Klavye) { Dock = DockStyle.Right, TabStop = false };
     private readonly ToolTip _ipucu = new() { AutoPopDelay = 20000, InitialDelay = 200 };
     private readonly AnimasyonluDeger _odak;
     private bool _bekliyor;
@@ -71,8 +71,10 @@ internal sealed class GirdiAlani : Panel, ITemaUyumlu
         Tema.Rol(_durum, TemaRolu.SolukYazi);
         _sayac.Font = Tema.CokKucuk;
         Tema.Rol(_sayac, TemaRolu.SolukYazi);
-        _yardim.Font = Tema.CokKucuk;
-        Tema.Rol(_yardim, TemaRolu.SolukYazi);
+        // Küçük "klavye" butonu: üzerine gelince (veya tıklanınca) bütün kısayollar listelenir.
+        _yardim.Width = TextRenderer.MeasureText(_yardim.Text, Tema.CokKucuk).Width + Tema.Px(this, 30);
+        _yardim.AccessibleName = "Klavye kısayolları";
+        _yardim.Click += (_, _) => _ipucu.Show(KisayolMetni, _yardim, 0, _yardim.Height, 8000);
         _ipucu.SetToolTip(_yardim, KisayolMetni);
         var durumSatiri = new Panel { Dock = DockStyle.Bottom, Height = Tema.Px(this, 22) };
         durumSatiri.Controls.Add(_durum);

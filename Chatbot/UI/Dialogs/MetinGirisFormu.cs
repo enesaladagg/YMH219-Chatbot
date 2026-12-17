@@ -26,11 +26,11 @@ internal sealed class MetinGirisFormu : Form
         var aciklama = new Label { Text = etiket, AutoSize = true, Location = new Point(kenar, Px(Tema.Bosluk.L + 4)) };
 
         _kutu.Text = varsayilan;
-        _kutu.BorderStyle = BorderStyle.FixedSingle;
-        _kutu.SetBounds(kenar, Px(48), ClientSize.Width - 2 * kenar, Px(28));
+        var cerceve = new KutuCercevesi(_kutu);
+        cerceve.SetBounds(kenar, Px(46), ClientSize.Width - 2 * kenar, cerceve.Height);
         Tema.Rol(_kutu, TemaRolu.Girdi);
 
-        // Alt şerit: butonlar sağ kenara yaslı, aralarında 8 px.
+        // Alt şerit: butonlar sağ kenara yaslı, aralarında 8 px (Bosluk.S).
         var alt = new Panel { Dock = DockStyle.Bottom, Height = Px(68) };
         Tema.Rol(alt, TemaRolu.YanPanel);
         var tamam = new AnimasyonluButon(ButonTuru.Birincil, "Tamam") { DialogResult = DialogResult.OK };
@@ -43,7 +43,8 @@ internal sealed class MetinGirisFormu : Form
         alt.Controls.AddRange(new Control[] { tamam, iptal });
         alt.Controls.Add(Tema.Rol(new Panel { Dock = DockStyle.Top, Height = 1 }, TemaRolu.Cizgi));
 
-        Controls.AddRange(new Control[] { aciklama, _kutu, alt });
+        Controls.AddRange(new Control[] { aciklama, cerceve, alt });
+        ActiveControl = _kutu;
         AcceptButton = tamam;
         CancelButton = iptal;
         Tema.Rol(this, TemaRolu.Yuzey);

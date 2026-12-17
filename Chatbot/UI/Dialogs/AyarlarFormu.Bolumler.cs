@@ -49,7 +49,7 @@ internal sealed partial class AyarlarFormu
     // Model ve yanıtlar
     private readonly TemaKutusu _varsayilanModel = new();
     private readonly Kaydirici _sicaklik = new() { EnAz = 0, EnFazla = 20 };
-    private readonly NumericUpDown _baglamSiniri = new();
+    private readonly SayiKutusu _baglamSiniri = new();
     private readonly GecisAnahtari _akis = new();
     private readonly GecisAnahtari _kodPaneli = new();
     private AyarSatiri _modelBilgisiSatiri = null!;
@@ -81,9 +81,11 @@ internal sealed partial class AyarlarFormu
         _ollamaKarti.CheckedChanged += (_, _) => SaglayiciGruplariniGuncelle();
 
         _ollamaGrubu = sayfa.Ekle(new AyarKarti("Ollama"));
-        _ollamaAdresi.Height = Px(30);
+        // Keskin köşeli sistem kenarlığı yerine diğer girdilerle aynı yuvarlak çerçeve.
+        var ollamaCercevesi = new KutuCercevesi(_ollamaAdresi);
         Tema.Rol(_ollamaAdresi, TemaRolu.Girdi);
-        _ollamaAdresSatiri = _ollamaGrubu.Ekle(new AyarSatiri("Ollama adresi", "Varsayılan: http://localhost:11434", _ollamaAdresi, KontrolYeri.Altta));
+        _ollamaAdresSatiri = _ollamaGrubu.Ekle(new AyarSatiri("Ollama adresi", "Varsayılan: http://localhost:11434", ollamaCercevesi, KontrolYeri.Altta));
+        _ollamaAdresi.AccessibleName = "Ollama adresi";
         _ollamaAdresi.TextChanged += (_, _) => AdresleriDogrula();
 
         _bulutGrubu = sayfa.Ekle(new AyarKarti("Bulut API"));
@@ -97,17 +99,17 @@ internal sealed partial class AyarlarFormu
         _bulutAdresi.SelectedIndexChanged += (_, _) => AdresleriDogrula();
 
         _anahtar.PlaceholderText = "Yeni anahtarı yapıştırın";
-        _anahtar.Width = Px(230);
+        var anahtarCercevesi = new KutuCercevesi(_anahtar) { Width = Px(230), Margin = Padding.Empty };
         Tema.Rol(_anahtar, TemaRolu.Girdi);
-        _anahtarKaydet.Size = new Size(Px(76), Px(30));
-        _anahtarSil.Size = new Size(Px(56), Px(30));
+        _anahtarKaydet.Width = Px(76);
+        _anahtarSil.Width = Px(56);
         _anahtarKaydet.Font = _anahtarSil.Font = Tema.Kucuk;
         _anahtarKaydet.Margin = _anahtarSil.Margin = new Padding(Px(Tema.Bosluk.S), 0, 0, 0);
-        _anahtar.Margin = new Padding(0, Px(3), 0, 0);
+        _anahtarKaydet.Height = _anahtarSil.Height = anahtarCercevesi.Height;
         _ipucu.SetToolTip(_anahtarKaydet, "Kutudaki anahtarı bu bilgisayara kaydet");
         _ipucu.SetToolTip(_anahtarSil, "Kaydedilmiş anahtarı sil");
         var anahtarKutusu = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        anahtarKutusu.Controls.AddRange(new Control[] { _anahtar, _anahtarKaydet, _anahtarSil });
+        anahtarKutusu.Controls.AddRange(new Control[] { anahtarCercevesi, _anahtarKaydet, _anahtarSil });
         _anahtarSatiri = _bulutGrubu.Ekle(new AyarSatiri("API anahtarı", null, anahtarKutusu, KontrolYeri.Altta));
         _anahtar.AccessibleName = "API anahtarı";
         _anahtarKaydet.Click += (_, _) => AnahtariKaydet();
@@ -260,7 +262,7 @@ internal sealed partial class AyarlarFormu
 
         _baglamSiniri.Minimum = Ayarlar.EnAzBaglamMesaji;
         _baglamSiniri.Maximum = Ayarlar.EnFazlaBaglamMesaji;
-        _baglamSiniri.Size = new Size(Px(84), Px(30));
+        _baglamSiniri.Size = new Size(Px(116), Px(32));
         Tema.Rol(_baglamSiniri, TemaRolu.Girdi);
         yanitlar.Ekle(new AyarSatiri("Bağlam sınırı", "Modele gönderilen en fazla geçmiş mesaj sayısı. Büyük değer daha çok hatırlar ama yavaşlar.", _baglamSiniri));
         yanitlar.Ekle(new AyarSatiri("Akışlı yanıt", "Yanıt, model ürettikçe kelime kelime yazılır.", _akis));
@@ -363,15 +365,16 @@ internal sealed partial class AyarlarFormu
 
         var hazir = sayfa.Ekle(new AyarKarti("Hazır roller"));
         foreach (var persona in PersonaKatalogu.Hazir)
-            hazir.Ekle(new AyarSatiri(persona.GorunenAd, persona.Aciklama));
+            hazir.Ekle(new AyarSatiri(persona.Ad, persona.Aciklama) { Simge = SecimOgeleri.PersonaSimgesi(persona.Id) });
 
         var ozel = sayfa.Ekle(new AyarKarti("Özel rol"));
-        _ozelTalimat.Height = Px(130);
+        var talimatCercevesi = new KutuCercevesi(_ozelTalimat, cokSatirli: true) { Height = Px(130) };
         _ozelTalimat.PlaceholderText = "Ör: Sen bir matematik öğretmenisin. Cevapları adım adım ve örnekle anlat.";
         Tema.Rol(_ozelTalimat, TemaRolu.Girdi);
-        _talimatSatiri = ozel.Ekle(new AyarSatiri("✏ Özel talimat", "\"Özel\" rol seçildiğinde modele verilecek talimat. Kısa ve açık yazın.",
-            _ozelTalimat, KontrolYeri.Altta));
+        _talimatSatiri = ozel.Ekle(new AyarSatiri("Özel talimat", "\"Özel rol\" seçildiğinde modele verilecek talimat. Kısa ve açık yazın.",
+            talimatCercevesi, KontrolYeri.Altta));
         _ozelTalimat.TextChanged += (_, _) => TalimatSayaciniGuncelle();
+        _ozelTalimat.AccessibleName = "Özel talimat";
         return sayfa;
     }
 

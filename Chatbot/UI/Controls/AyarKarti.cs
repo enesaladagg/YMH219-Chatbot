@@ -155,6 +155,22 @@ internal sealed class AyarSatiri : Panel, IYerlesimOgesi, ITemaUyumlu
         set { _ipucuRengi = value; Invalidate(); }
     }
 
+    /// <summary>
+    /// İsteğe bağlı simge (bkz. <see cref="Simgeler"/>): başlığın solunda, yumuşak renkli küçük bir kare içinde çizilir
+    /// (ör. Ayarlar'daki roller; üst çubuktaki rol menüsüyle aynı görünüm).
+    /// </summary>
+    public string? Simge
+    {
+        get => _simge;
+        set { _simge = value; Yenile(); }
+    }
+
+    private string? _simge;
+    private int SimgeBoyu => Tema.Px(this, 32);
+
+    /// <summary>Yazıların başladığı x: simge varsa simgenin sağı.</summary>
+    private int YaziX => YatayIc + (_simge is null ? 0 : SimgeBoyu + Tema.Px(this, Tema.Bosluk.M));
+
     public void TemaUygula()
     {
         BackColor = Tema.Yuzey;
@@ -183,7 +199,7 @@ internal sealed class AyarSatiri : Panel, IYerlesimOgesi, ITemaUyumlu
 
     /// <summary>Yazıların kullanabileceği genişlik: kontrol yandaysa onun ve aradaki boşluğun payı düşülür.</summary>
     private int YaziGenisligi(int genislik) =>
-        Math.Max(Tema.Px(this, 60), genislik - 2 * YatayIc - (Yer == KontrolYeri.Yanda && Kontrol is not null ? KontrolBoyutu.Width + Aralik : 0));
+        Math.Max(Tema.Px(this, 60), genislik - 2 * YatayIc - (YaziX - YatayIc) - (Yer == KontrolYeri.Yanda && Kontrol is not null ? KontrolBoyutu.Width + Aralik : 0));
 
     private static int Olc(string? metin, Font font, int genislik) =>
         string.IsNullOrEmpty(metin) ? 0 : TextRenderer.MeasureText(metin, font, new Size(genislik, int.MaxValue), Sarma).Height;
@@ -198,7 +214,7 @@ internal sealed class AyarSatiri : Panel, IYerlesimOgesi, ITemaUyumlu
 
     public int YukseklikHesapla(int genislik)
     {
-        var yazi = BaslikYuksekligi(genislik) + AciklamaYuksekligi(genislik);
+        var yazi = Math.Max(_simge is null ? 0 : SimgeBoyu, BaslikYuksekligi(genislik) + AciklamaYuksekligi(genislik));
         if (Kontrol is null) return yazi + IpucuYuksekligi(genislik) + 2 * DikeyIc;
         return Yer == KontrolYeri.Yanda
             ? Math.Max(yazi, KontrolBoyutu.Height) + IpucuYuksekligi(genislik) + 2 * DikeyIc
@@ -239,11 +255,14 @@ internal sealed class AyarSatiri : Panel, IYerlesimOgesi, ITemaUyumlu
         g.Clear(BackColor);
         var genislik = YaziGenisligi(Width);
         var baslik = BaslikYuksekligi(Width);
-        TextRenderer.DrawText(g, _baslik, Tema.Govde, new Rectangle(YatayIc, DikeyIc, genislik, baslik), Enabled ? Tema.Yazi : Tema.PasifYazi, Sarma);
+        if (_simge is not null)
+            Tema.SimgeKaresiCiz(g, new RectangleF(YatayIc, DikeyIc + Tema.Px(this, 2), SimgeBoyu, SimgeBoyu), _simge, 11F,
+                Tema.GirdiZemin, Tema.Soluk, Tema.Px(this, Tema.Yaricap.Orta), Tema.Cizgi);
+        TextRenderer.DrawText(g, _baslik, Tema.Govde, new Rectangle(YaziX, DikeyIc, genislik, baslik), Enabled ? Tema.Yazi : Tema.PasifYazi, Sarma);
         if (_aciklama is not null)
         {
             var y = DikeyIc + baslik + Tema.Px(this, 2);
-            TextRenderer.DrawText(g, _aciklama, Tema.Kucuk, new Rectangle(YatayIc, y, genislik, Height - y), _aciklamaRengi ?? Tema.Soluk, Sarma);
+            TextRenderer.DrawText(g, _aciklama, Tema.Kucuk, new Rectangle(YaziX, y, genislik, Height - y), _aciklamaRengi ?? Tema.Soluk, Sarma);
         }
         if (_ipucu is not null)
         {
