@@ -36,8 +36,8 @@ internal sealed class AyarlarFormu : Form
     private readonly TextBox _ollamaAdresi = new();
     private readonly TemaKutusu _bulutAdresi = new();
     private readonly TextBox _anahtar = new() { UseSystemPasswordChar = true };
-    private readonly Button _anahtarKaydet = new() { Text = "Kaydet" };
-    private readonly Button _anahtarSil = new() { Text = "Sil" };
+    private readonly AnimasyonluButon _anahtarKaydet = new(ButonTuru.Ikincil, "Kaydet");
+    private readonly AnimasyonluButon _anahtarSil = new(ButonTuru.Ikincil, "Sil");
     private readonly Label _anahtarBilgisi = new() { AutoSize = true };
     private readonly TrackBar _sicaklik = new() { Minimum = 0, Maximum = 20, TickFrequency = 5, SmallChange = 1, LargeChange = 5 };
     private readonly Label _sicaklikDegeri = new() { AutoSize = true };
@@ -45,7 +45,7 @@ internal sealed class AyarlarFormu : Form
     private readonly CheckBox _akis = new() { Text = "Yanıtı yazılırken göster (akış)", AutoSize = true };
     private readonly CheckBox _koyuTema = new() { Text = "Koyu tema", AutoSize = true };
     private readonly TextBox _ozelTalimat = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true };
-    private readonly Button _sina = new() { Text = "Bağlantıyı sına" };
+    private readonly AnimasyonluButon _sina = new(ButonTuru.Ikincil, "Bağlantıyı sına", Simgeler.Yenile);
     private readonly Label _sinamaSonucu = new() { AutoSize = true };
     private readonly ToolTip _ipucu = new();
 
@@ -86,7 +86,7 @@ internal sealed class AyarlarFormu : Form
             Dock = DockStyle.Fill,
             ColumnCount = 2,
             AutoScroll = true,
-            Padding = new Padding(Px(20), Px(16), Px(20), Px(8))
+            Padding = new Padding(Px(Tema.Bosluk.XL), Px(Tema.Bosluk.L), Px(Tema.Bosluk.XL), Px(Tema.Bosluk.S))
         };
         tablo.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -112,13 +112,13 @@ internal sealed class AyarlarFormu : Form
         _anahtar.Width = Px(230);
         _anahtar.PlaceholderText = "Yeni anahtarı yapıştırın";
         Tema.Rol(_anahtar, TemaRolu.Girdi);
-        Tema.ButonBicimle(_anahtarKaydet, birincil: false);
-        Tema.ButonBicimle(_anahtarSil, birincil: false);
         _anahtarKaydet.Size = new Size(Px(76), Px(30));
         _anahtarSil.Size = new Size(Px(56), Px(30));
+        _ipucu.SetToolTip(_anahtarKaydet, "Kutudaki anahtarı bu bilgisayara kaydet");
+        _ipucu.SetToolTip(_anahtarSil, "Kaydedilmiş anahtarı sil");
         _anahtarKaydet.Font = _anahtarSil.Font = Tema.Kucuk;
-        _anahtarKaydet.Margin = new Padding(Px(6), 0, 0, 0);
-        _anahtarSil.Margin = new Padding(Px(6), 0, 0, 0);
+        _anahtarKaydet.Margin = new Padding(Px(Tema.Bosluk.S), 0, 0, 0);
+        _anahtarSil.Margin = new Padding(Px(Tema.Bosluk.S), 0, 0, 0);
         var anahtarSatiri = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, Px(3), 0, Px(3)) };
         anahtarSatiri.Controls.AddRange(new Control[] { _anahtar, _anahtarKaydet, _anahtarSil });
         Satir(tablo, "API anahtarı", anahtarSatiri);
@@ -126,6 +126,18 @@ internal sealed class AyarlarFormu : Form
         _anahtarBilgisi.Font = Tema.CokKucuk;
         _anahtarBilgisi.MaximumSize = new Size(Px(400), 0);
         Satir(tablo, "", Tema.Rol(_anahtarBilgisi, TemaRolu.SolukYazi));
+
+        // Bağlantı sınaması bu bölümün sonunda: buton ve yanında sonucu (yeşil/kırmızı yazı).
+        _sina.Font = Tema.Kucuk;
+        _sina.Size = new Size(Px(150), Px(32));
+        _sina.Margin = Padding.Empty;
+        _ipucu.SetToolTip(_sina, "Penceredeki ayarlarla model listesini isteyerek bağlantıyı dener (kaydetmez).");
+        _sinamaSonucu.Font = Tema.Kucuk;
+        _sinamaSonucu.MaximumSize = new Size(Px(260), 0);
+        _sinamaSonucu.Margin = new Padding(Px(Tema.Bosluk.M), Px(7), 0, 0);
+        var sinaSatiri = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, Px(Tema.Bosluk.S), 0, Px(3)) };
+        sinaSatiri.Controls.AddRange(new Control[] { _sina, _sinamaSonucu });
+        Satir(tablo, "", sinaSatiri);
 
         Bolum(tablo, "Yanıtlar");
         _sicaklik.Width = Px(220);
@@ -165,43 +177,53 @@ internal sealed class AyarlarFormu : Form
         _sina.Click += async (_, _) => await BaglantiyiSinaAsync();
     }
 
+    /// <summary>
+    /// Alt çubuk (Windows 11 iletişim kutularındaki gibi hafif gri bir şerit): sağ kenara yaslı birincil "Tamam"
+    /// ve ikincil "İptal".
+    /// </summary>
     private Control AltCubukOlustur()
     {
-        var cubuk = new Panel { Dock = DockStyle.Bottom, Height = Px(96), Padding = new Padding(Px(20), Px(8), Px(20), Px(14)) };
+        var kenar = Px(Tema.Bosluk.XL);
+        var cubuk = new Panel { Dock = DockStyle.Bottom, Height = Px(68) };
+        Tema.Rol(cubuk, TemaRolu.YanPanel);
 
-        _sinamaSonucu.Font = Tema.Kucuk;
-        _sinamaSonucu.MaximumSize = new Size(Px(560), Px(36));
-        _sinamaSonucu.Location = new Point(Px(20), Px(8));
-        _sinamaSonucu.Text = "";
+        var butonBoyu = Px(36);
+        var butonY = (cubuk.Height - butonBoyu) / 2;
 
-        Tema.ButonBicimle(_sina, birincil: false);
-        _sina.Font = Tema.Kucuk;
-        _sina.SetBounds(Px(20), Px(48), Px(140), Px(34));
-
-        var tamam = new Button { Text = "Tamam" };
-        var iptal = new Button { Text = "İptal", DialogResult = DialogResult.Cancel };
-        Tema.ButonBicimle(tamam, birincil: true);
-        Tema.ButonBicimle(iptal, birincil: false);
-        tamam.SetBounds(Px(380), Px(48), Px(96), Px(34));
-        iptal.SetBounds(Px(484), Px(48), Px(96), Px(34));
+        var tamam = new AnimasyonluButon(ButonTuru.Birincil, "Tamam");
+        var iptal = new AnimasyonluButon(ButonTuru.Ikincil, "İptal") { DialogResult = DialogResult.Cancel };
+        var genislik = Px(100);
+        iptal.SetBounds(ClientSize.Width - kenar - genislik, butonY, genislik, butonBoyu);
+        tamam.SetBounds(iptal.Left - Px(Tema.Bosluk.S) - genislik, butonY, genislik, butonBoyu);
         tamam.Click += (_, _) => Onayla();
 
-        cubuk.Controls.AddRange(new Control[] { _sinamaSonucu, _sina, tamam, iptal });
+        cubuk.Controls.AddRange(new Control[] { tamam, iptal });
         cubuk.Controls.Add(Tema.Rol(new Panel { Dock = DockStyle.Top, Height = 1 }, TemaRolu.Cizgi));
         AcceptButton = tamam;
         CancelButton = iptal;
         return cubuk;
     }
 
+    /// <summary>Bölüm başlığı: kalın yazı ve sağında satırın sonuna kadar uzanan ince bir çizgi.</summary>
     private void Bolum(TableLayoutPanel tablo, string baslik)
     {
-        var etiket = new Label
+        var etiket = new Panel
         {
-            Text = baslik,
-            Font = Tema.Kalin,
-            AutoSize = true,
-            Margin = new Padding(0, tablo.RowCount == 0 ? 0 : Px(14), 0, Px(6))
+            Height = Px(28),
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, tablo.RowCount == 0 ? 0 : Px(Tema.Bosluk.L), 0, Px(Tema.Bosluk.XS))
         };
+        // Renkler her çizimde Tema'dan okunur; tema değişince yeniden çizilmesi yeterli.
+        etiket.Paint += (_, e) =>
+        {
+            var yazi = TextRenderer.MeasureText(e.Graphics, baslik, Tema.Kalin, Size.Empty, TextFormatFlags.NoPadding);
+            var y = (etiket.Height - yazi.Height) / 2;
+            TextRenderer.DrawText(e.Graphics, baslik, Tema.Kalin, new Point(Px(3), y), Tema.Yazi, TextFormatFlags.NoPadding);
+            using var kalem = new Pen(Tema.Cizgi);
+            var cizgiX = Px(3) + yazi.Width + Px(Tema.Bosluk.M);
+            e.Graphics.DrawLine(kalem, cizgiX, etiket.Height / 2, etiket.Width, etiket.Height / 2);
+        };
+        etiket.Resize += (_, _) => etiket.Invalidate();
         tablo.RowCount++;
         tablo.Controls.Add(etiket, 0, tablo.RowCount - 1);
         tablo.SetColumnSpan(etiket, 2);
@@ -213,7 +235,7 @@ internal sealed class AyarlarFormu : Form
         var satir = tablo.RowCount - 1;
         if (etiket.Length > 0)
         {
-            var label = new Label { Text = etiket, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, Px(4), Px(14), Px(4)) };
+            var label = new Label { Text = etiket, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, Px(Tema.Bosluk.XS), Px(Tema.Bosluk.L), Px(Tema.Bosluk.XS)) };
             tablo.Controls.Add(label, 0, satir);
         }
         if (kontrol.Margin == new Padding(3)) kontrol.Margin = new Padding(0, Px(3), 0, Px(3));

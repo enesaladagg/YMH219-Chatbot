@@ -14,11 +14,7 @@ internal enum TemaRolu
     /// <summary>1 piksellik ayırıcı çizgiler.</summary>
     Cizgi,
     /// <summary>Yalnızca yazı rengi soluk (gri) olan etiketler.</summary>
-    SolukYazi,
-    BirincilButon,
-    IkincilButon,
-    /// <summary>Simge yazı tipiyle çizilen kenarlıksız küçük butonlar.</summary>
-    SimgeButon
+    SolukYazi
 }
 
 /// <summary>Renklerini kendisi yöneten (elle çizilen) kontroller tema değişince bu metotla güncellenir.</summary>
@@ -73,10 +69,51 @@ internal static class Tema
     public static Color HataKenar => Sec(0x6B2A35, 0xF3C1C7);
     public static Color HataYazi => Sec(0xFFB3BC, 0x8F1D2A);
 
+    // Butonların üzerine gelme / basılı / pasif durumları (bkz. Controls.AnimasyonluButon)
+    public static Color IkincilUzerinde => Sec(0x242938, 0xF2F4F8);
+    public static Color IkincilBasili => Sec(0x2C3242, 0xE6E9F0);
+    public static Color IkincilKenarUzerinde => Sec(0x3C4458, 0xC9CFDB);
+    public static Color SimgeUzerinde => Sec(0x272C3A, 0xEBEEF4);
+    public static Color SimgeBasili => Sec(0x313748, 0xDFE3EB);
+    public static Color PasifZemin => Sec(0x262A36, 0xE9ECF2);
+    public static Color PasifYazi => Sec(0x6B7286, 0x8E95A6);
+    /// <summary>Gönder butonu "Durdur"a dönünce aldığı renk.</summary>
+    public static Color Durdur => Sec(0xE5484D, 0xE03131);
+
+    // Bildirim (toast) kutusu: iki temada da zeminden ayrışan, yüksek karşıtlıklı.
+    public static Color BildirimZemin => Sec(0xE6E8F0, 0x1E2230);
+    public static Color BildirimYazi => Sec(0x1A1D26, 0xF5F6FA);
+
     // Durum renkleri
     public static Color Basari => Sec(0x51CF66, 0x2F9E44);
     public static Color Tehlike => Sec(0xFF6B6B, 0xE03131);
     public static Color Uyari => Sec(0xFFC078, 0xF08C00);
+
+    // ---------------------------------------------------------------- Ölçü ölçeği
+    // Boşluklar ve köşe yarıçapları rastgele sayılar yerine bu küçük ölçekten seçilir (96 DPI'da piksel;
+    // Px ile ekran ölçeğine çevrilir). Böylece uygulamanın her yerinde aynı ritim olur.
+
+    /// <summary>Boşluk ölçeği: 4 / 8 / 12 / 16 / 24.</summary>
+    public static class Bosluk
+    {
+        public const int XS = 4;
+        public const int S = 8;
+        public const int M = 12;
+        public const int L = 16;
+        public const int XL = 24;
+    }
+
+    /// <summary>Köşe yarıçapları: küçük öğeler 6, butonlar ve kutular 8, balonlar 14.</summary>
+    public static class Yaricap
+    {
+        public const int Kucuk = 6;
+        public const int Orta = 8;
+        public const int Buyuk = 14;
+    }
+
+    // ---------------------------------------------------------------- Yazı tipleri
+    // Hiyerarşi: BosDurumBaslik (karşılama) > Baslik (pencere başlığı) > Kalin (bölüm başlığı, buton) > Govde (mesaj) >
+    // Kucuk (ikincil yazı) > CokKucuk (açıklama, saat, durum satırı).
 
     public static readonly Font Govde = new("Segoe UI", 10.5F);
     public static readonly Font Kucuk = new("Segoe UI", 9F);
@@ -84,7 +121,7 @@ internal static class Tema
     public static readonly Font KucukEgik = new("Segoe UI", 8.25F, FontStyle.Italic);
     public static readonly Font Kalin = new("Segoe UI Semibold", 10F);
     public static readonly Font Baslik = new("Segoe UI Semibold", 14F);
-    public static readonly Font BosDurumBaslik = new("Segoe UI Semibold", 13F);
+    public static readonly Font BosDurumBaslik = new("Segoe UI Semibold", 15F);
 
     /// <summary>Kod blokları için eş aralıklı yazı tipi: Cascadia Mono yoksa Consolas.</summary>
     public static readonly Font Kod = EsAralikliFont(9.75F);
@@ -98,8 +135,28 @@ internal static class Tema
         return new Font("Consolas", boyut);
     }
 
-    /// <summary>Windows 10/11 ile gelen simge yazı tipi (ayarlar dişlisi, yenile oku...).</summary>
-    public static readonly Font Simge = new("Segoe MDL2 Assets", 11F);
+    /// <summary>Simge butonlarının varsayılan simge yazı tipi (ayarlar dişlisi, yenile oku...).</summary>
+    public static Font Simge => SimgeFontu(11F);
+
+    private static readonly Dictionary<float, Font> SimgeFontlari = new();
+
+    /// <summary>
+    /// İstenen boyutta simge yazı tipi: Windows 11'deki "Segoe Fluent Icons", yoksa Windows 10'daki
+    /// "Segoe MDL2 Assets". Aynı boyut için hep aynı Font nesnesi döner (her çizimde yenisi oluşturulmaz).
+    /// </summary>
+    public static Font SimgeFontu(float boyut)
+    {
+        if (SimgeFontlari.TryGetValue(boyut, out var font)) return font;
+        font = new Font("Segoe Fluent Icons", boyut);
+        if (font.Name != "Segoe Fluent Icons")
+        {
+            // Yüklü olmayan yazı tipi istenince .NET sessizce başkasına düşer; bu yüzden adı denetlenir.
+            font.Dispose();
+            font = new Font("Segoe MDL2 Assets", boyut);
+        }
+        SimgeFontlari[boyut] = font;
+        return font;
+    }
 
     private static Color Sec(int koyu, int acik) => Color.FromArgb(unchecked((int)0xFF000000) | (Koyu ? koyu : acik));
 
@@ -172,13 +229,6 @@ internal static class Tema
                 kontrol.BackColor = GirdiZemin;
                 kontrol.ForeColor = Yazi;
                 break;
-            case TemaRolu.BirincilButon when kontrol is Button b: ButonRenkleri(b, birincil: true); break;
-            case TemaRolu.IkincilButon when kontrol is Button b: ButonRenkleri(b, birincil: false); break;
-            case TemaRolu.SimgeButon when kontrol is Button b:
-                ButonRenkleri(b, birincil: false);
-                b.FlatAppearance.BorderSize = 0;
-                b.BackColor = b.Parent?.BackColor ?? Yuzey;
-                break;
         }
     }
 
@@ -195,67 +245,6 @@ internal static class Tema
         yol.AddArc(alan.X, alan.Bottom - cap, cap, cap, 90, 90);
         yol.CloseFigure();
         return yol;
-    }
-
-    /// <summary>Standart Button'a düz, modern bir görünüm verir.</summary>
-    public static void ButonBicimle(Button buton, bool birincil)
-    {
-        buton.FlatStyle = FlatStyle.Flat;
-        buton.Font = Kalin;
-        buton.Cursor = Cursors.Hand;
-        buton.UseVisualStyleBackColor = false;
-        Rol(buton, birincil ? TemaRolu.BirincilButon : TemaRolu.IkincilButon);
-
-        // Düz butonlar pasifken rengini kendiliğinden soldurmaz; bunu biz yapıyoruz.
-        if (birincil)
-            buton.EnabledChanged += (_, _) => buton.BackColor = buton.Enabled ? Vurgu : VurguSoluk;
-        // Windows pasif buton yazısını kendi seçtiği koyu griyle çizer; koyu temada okunmaz.
-        // Bu yüzden pasif butonun yazısı tema rengiyle yeniden çizilir.
-        buton.Paint += (_, e) => PasifYaziCiz(buton, birincil, e.Graphics);
-    }
-
-    private static void PasifYaziCiz(Button buton, bool birincil, Graphics g)
-    {
-        if (buton.Enabled) return;
-        var kenar = buton.FlatAppearance.BorderSize;
-        var ic = Rectangle.Inflate(buton.ClientRectangle, -kenar, -kenar);
-        using (var zemin = new SolidBrush(buton.BackColor)) g.FillRectangle(zemin, ic);
-
-        var bicim = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis
-                    | (buton.TextAlign is ContentAlignment.MiddleLeft or ContentAlignment.TopLeft or ContentAlignment.BottomLeft
-                        ? TextFormatFlags.Left
-                        : TextFormatFlags.HorizontalCenter);
-        var alan = new Rectangle(ic.X + buton.Padding.Left, ic.Y, ic.Width - buton.Padding.Horizontal, ic.Height);
-        TextRenderer.DrawText(g, buton.Text, buton.Font, alan, birincil ? VurguSolukYazi : Soluk, bicim);
-    }
-
-    /// <summary>Segoe MDL2 simgesi gösteren, kenarlıksız kare buton (ör. ayarlar dişlisi, yenile oku).</summary>
-    public static Button SimgeButonu(string simge, Control olcek, int boyut = 34)
-    {
-        var buton = new Button
-        {
-            Text = simge,
-            Font = Simge,
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            UseVisualStyleBackColor = false,
-            Size = new Size(Px(olcek, boyut), Px(olcek, boyut)),
-            Margin = Padding.Empty,
-            TextAlign = ContentAlignment.MiddleCenter
-        };
-        // Üst kontrol değişince (ör. panele eklenince) zemin rengi ona uysun.
-        buton.ParentChanged += (_, _) => RolUygula(buton, TemaRolu.SimgeButon);
-        return Rol(buton, TemaRolu.SimgeButon);
-    }
-
-    private static void ButonRenkleri(Button buton, bool birincil)
-    {
-        buton.FlatAppearance.BorderSize = birincil ? 0 : 1;
-        buton.FlatAppearance.BorderColor = Cizgi;
-        buton.FlatAppearance.MouseOverBackColor = birincil ? VurguKoyu : (Koyu ? Cizgi : GirdiZemin);
-        buton.FlatAppearance.MouseDownBackColor = birincil ? VurguKoyu : Cizgi;
-        buton.ForeColor = birincil ? VurguYazi : Yazi;
-        buton.BackColor = birincil ? (buton.Enabled ? Vurgu : VurguSoluk) : Yuzey;
     }
 
     /// <summary>

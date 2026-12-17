@@ -1,5 +1,6 @@
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
+using Chatbot.UI.Animasyonlar;
 
 namespace Chatbot.UI.Controls;
 
@@ -11,10 +12,11 @@ namespace Chatbot.UI.Controls;
 internal sealed class GirdiAlani : Panel, ITemaUyumlu
 {
     private readonly Panel _cerceve = new() { Dock = DockStyle.Fill };
-    private readonly Button _buton = new() { Text = "Gönder" };
+    private readonly GonderButonu _buton = new();
     private readonly Label _durum = new() { Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label _yardim = new() { Text = "Kısayollar (?)", Dock = DockStyle.Right, AutoSize = true, TextAlign = ContentAlignment.MiddleRight, Cursor = Cursors.Help };
     private readonly ToolTip _ipucu = new() { AutoPopDelay = 20000, InitialDelay = 200 };
+    private readonly AnimasyonluDeger _odak;
     private bool _bekliyor;
 
     public const string KisayolMetni =
@@ -25,17 +27,20 @@ internal sealed class GirdiAlani : Panel, ITemaUyumlu
         "Ctrl+L: sohbeti temizle\n" +
         "Ctrl+T: açık/koyu tema\n" +
         "Ctrl+F: sohbetlerde ara\n" +
+        "Ctrl+B: sohbetler panelini aç/kapat\n" +
+        "F5: bağlantıyı yenile\n" +
+        "Ctrl+,: ayarlar\n" +
         "/yardim: komut listesi";
 
     public GirdiAlani()
     {
         Dock = DockStyle.Bottom;
         Height = Tema.Px(this, 124);
-        Padding = new Padding(Tema.Px(this, 20), Tema.Px(this, 12), Tema.Px(this, 20), Tema.Px(this, 4));
+        Padding = new Padding(Tema.Px(this, Tema.Bosluk.XL), Tema.Px(this, Tema.Bosluk.M), Tema.Px(this, Tema.Bosluk.XL), Tema.Px(this, Tema.Bosluk.XS));
         Tema.Rol(this, TemaRolu.Yuzey);
 
         // Kenarlıksız TextBox'ı yuvarlak köşeli, çizgili bir çerçevenin içine koyuyoruz.
-        _cerceve.Padding = new Padding(Tema.Px(this, 12), Tema.Px(this, 9), Tema.Px(this, 6), Tema.Px(this, 9));
+        _cerceve.Padding = new Padding(Tema.Px(this, Tema.Bosluk.M), Tema.Px(this, 10), Tema.Px(this, 6), Tema.Px(this, 10));
         _cerceve.Paint += (_, e) => CerceveCiz(e.Graphics);
         _cerceve.Resize += (_, _) => _cerceve.Invalidate();
         _cerceve.Click += (_, _) => Kutu.Focus();
@@ -50,9 +55,12 @@ internal sealed class GirdiAlani : Panel, ITemaUyumlu
         Kutu.PlaceholderText = "Mesajınızı yazın… (/yardim ile komutlar)";
         _cerceve.Controls.Add(Kutu);
 
-        Tema.ButonBicimle(_buton, birincil: true);
-        _buton.Dock = DockStyle.Right;
-        _buton.Width = Tema.Px(this, 110);
+        // Buton sağ sütunun altına yaslanır; çok satırlı yazarken de kutunun alt kenarıyla hizalı kalır.
+        _buton.Dock = DockStyle.Bottom;
+        _buton.Height = Tema.Px(this, 40);
+        _ipucu.SetToolTip(_buton, "Gönder (Enter) · Yanıt yazılırken: durdur (Esc)");
+        var butonSutunu = new Panel { Dock = DockStyle.Right, Width = Tema.Px(this, 116) };
+        butonSutunu.Controls.Add(_buton);
 
         _durum.Font = Tema.CokKucuk;
         Tema.Rol(_durum, TemaRolu.SolukYazi);
@@ -65,8 +73,8 @@ internal sealed class GirdiAlani : Panel, ITemaUyumlu
 
         var ust = new Panel { Dock = DockStyle.Fill };
         ust.Controls.Add(_cerceve);
-        ust.Controls.Add(new Panel { Dock = DockStyle.Right, Width = Tema.Px(this, 12) });
-        ust.Controls.Add(_buton);
+        ust.Controls.Add(new Panel { Dock = DockStyle.Right, Width = Tema.Px(this, Tema.Bosluk.M) });
+        ust.Controls.Add(butonSutunu);
 
         Controls.Add(ust);
         Controls.Add(durumSatiri);
@@ -80,9 +88,10 @@ internal sealed class GirdiAlani : Panel, ITemaUyumlu
         Kutu.Resize += (_, _) => KaydirmaCubugunuGuncelle();
         Kutu.HandleCreated += (_, _) => KaydirmaCubugunuGuncelle();
         Kutu.KeyDown += Kutu_KeyDown;
-        // Çerçevenin kenar rengi odakla değiştiği için yeniden çizdirilir.
-        Kutu.GotFocus += (_, _) => _cerceve.Invalidate();
-        Kutu.LostFocus += (_, _) => _cerceve.Invalidate();
+        // Çerçevenin kenar rengi odakla değişir; geçiş kısa bir animasyonla yapılır.
+        _odak = new AnimasyonluDeger(_cerceve, AnimasyonluButon.UzerindeSuresiMs);
+        Kutu.GotFocus += (_, _) => _odak.Hedefle(1);
+        Kutu.LostFocus += (_, _) => _odak.Hedefle(0);
 
         TemaUygula();
         ButonuGuncelle();
@@ -92,7 +101,7 @@ internal sealed class GirdiAlani : Panel, ITemaUyumlu
     public TextBox Kutu { get; } = new();
 
     /// <summary>Gönder/Durdur butonu (testler için).</summary>
-    public Button Buton => _buton;
+    public GonderButonu Buton => _buton;
 
     /// <summary>Enter'a veya Gönder'e basıldı (yanıt beklenmiyorken).</summary>
     public event EventHandler? GonderIstendi;
@@ -107,7 +116,7 @@ internal sealed class GirdiAlani : Panel, ITemaUyumlu
         set
         {
             _bekliyor = value;
-            _buton.Text = value ? "Durdur" : "Gönder";
+            _buton.DurdurModu = value;
             ButonuGuncelle();
         }
     }
@@ -166,9 +175,9 @@ internal sealed class GirdiAlani : Panel, ITemaUyumlu
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var alan = new RectangleF(0.5f, 0.5f, _cerceve.Width - 1.5f, _cerceve.Height - 1.5f);
-        using var yol = Tema.Yuvarlak(alan, Tema.Px(this, 10));
+        using var yol = Tema.Yuvarlak(alan, Tema.Px(this, Tema.Yaricap.Orta + 2));
         using var firca = new SolidBrush(Tema.GirdiZemin);
-        using var kalem = new Pen(Kutu.Focused ? Tema.Vurgu : Tema.Cizgi);
+        using var kalem = new Pen(Yumusatma.RenkAra(Tema.Cizgi, Tema.Vurgu, _odak.Deger));
         g.FillPath(firca, yol);
         g.DrawPath(kalem, yol);
     }

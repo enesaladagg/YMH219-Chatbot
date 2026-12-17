@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using Chatbot.UI.Animasyonlar;
 
 namespace Chatbot.UI.Controls;
 
@@ -19,6 +20,7 @@ internal sealed class AramaKutusu : Panel, ITemaUyumlu
     private readonly Label _buyutec = new() { Text = BuyutecSimgesi, TextAlign = ContentAlignment.MiddleCenter };
     private readonly Label _temizle = new() { Text = TemizleSimgesi, TextAlign = ContentAlignment.MiddleCenter, Cursor = Cursors.Hand, Visible = false };
     private readonly System.Windows.Forms.Timer _bekleme = new() { Interval = BeklemeSuresiMs };
+    private readonly AnimasyonluDeger _odak;
 
     public AramaKutusu()
     {
@@ -62,9 +64,10 @@ internal sealed class AramaKutusu : Panel, ITemaUyumlu
         _buyutec.Click += (_, _) => Kutu.Focus();
         Click += (_, _) => Kutu.Focus();
 
-        // Çerçevenin kenar rengi odakla değiştiği için yeniden çizdirilir.
-        Kutu.GotFocus += (_, _) => Invalidate();
-        Kutu.LostFocus += (_, _) => Invalidate();
+        // Çerçevenin kenar rengi odakla değişir; geçiş kısa bir animasyonla yapılır.
+        _odak = new AnimasyonluDeger(this, AnimasyonluButon.UzerindeSuresiMs);
+        Kutu.GotFocus += (_, _) => _odak.Hedefle(1);
+        Kutu.LostFocus += (_, _) => _odak.Hedefle(0);
 
         TemaUygula();
     }
@@ -119,9 +122,9 @@ internal sealed class AramaKutusu : Panel, ITemaUyumlu
         base.OnPaint(e);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         var alan = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-        using var yol = Tema.Yuvarlak(alan, Tema.Px(this, 8));
+        using var yol = Tema.Yuvarlak(alan, Tema.Px(this, Tema.Yaricap.Orta));
         using var firca = new SolidBrush(Tema.Yuzey);
-        using var kalem = new Pen(Kutu.Focused ? Tema.Vurgu : Tema.Cizgi);
+        using var kalem = new Pen(Yumusatma.RenkAra(Tema.Cizgi, Tema.Vurgu, _odak.Deger));
         e.Graphics.FillPath(firca, yol);
         e.Graphics.DrawPath(kalem, yol);
     }

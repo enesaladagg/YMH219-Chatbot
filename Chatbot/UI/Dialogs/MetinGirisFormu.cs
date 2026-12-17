@@ -1,6 +1,11 @@
+using Chatbot.UI.Controls;
+
 namespace Chatbot.UI.Dialogs;
 
-/// <summary>Tek satırlık metin isteyen küçük pencere (ör. sohbeti yeniden adlandırma).</summary>
+/// <summary>
+/// Tek satırlık metin isteyen küçük pencere (ör. sohbeti yeniden adlandırma). Üstte açıklama ve metin kutusu,
+/// altta Ayarlar penceresindeki gibi hafif gri bir şeritte sağa yaslı "Tamam" (birincil) ve "İptal" (ikincil).
+/// </summary>
 internal sealed class MetinGirisFormu : Form
 {
     private readonly TextBox _kutu = new();
@@ -15,24 +20,30 @@ internal sealed class MetinGirisFormu : Form
         MaximizeBox = false;
         ShowInTaskbar = false;
         Font = Tema.Govde;
-        ClientSize = new Size(Px(420), Px(150));
-        Padding = new Padding(Px(16));
+        ClientSize = new Size(Px(440), Px(176));
 
-        var aciklama = new Label { Text = etiket, AutoSize = true, Location = new Point(Px(16), Px(16)) };
+        var kenar = Px(Tema.Bosluk.XL);
+        var aciklama = new Label { Text = etiket, AutoSize = true, Location = new Point(kenar, Px(Tema.Bosluk.L + 4)) };
 
         _kutu.Text = varsayilan;
         _kutu.BorderStyle = BorderStyle.FixedSingle;
-        _kutu.SetBounds(Px(16), Px(44), Px(388), Px(28));
+        _kutu.SetBounds(kenar, Px(48), ClientSize.Width - 2 * kenar, Px(28));
         Tema.Rol(_kutu, TemaRolu.Girdi);
 
-        var tamam = new Button { Text = "Tamam", DialogResult = DialogResult.OK };
-        var iptal = new Button { Text = "İptal", DialogResult = DialogResult.Cancel };
-        Tema.ButonBicimle(tamam, birincil: true);
-        Tema.ButonBicimle(iptal, birincil: false);
-        tamam.SetBounds(Px(212), Px(98), Px(92), Px(34));
-        iptal.SetBounds(Px(312), Px(98), Px(92), Px(34));
+        // Alt şerit: butonlar sağ kenara yaslı, aralarında 8 px.
+        var alt = new Panel { Dock = DockStyle.Bottom, Height = Px(68) };
+        Tema.Rol(alt, TemaRolu.YanPanel);
+        var tamam = new AnimasyonluButon(ButonTuru.Birincil, "Tamam") { DialogResult = DialogResult.OK };
+        var iptal = new AnimasyonluButon(ButonTuru.Ikincil, "İptal") { DialogResult = DialogResult.Cancel };
+        var genislik = Px(96);
+        var butonBoyu = Px(36);
+        var y = (alt.Height - butonBoyu) / 2;
+        iptal.SetBounds(ClientSize.Width - kenar - genislik, y, genislik, butonBoyu);
+        tamam.SetBounds(iptal.Left - Px(Tema.Bosluk.S) - genislik, y, genislik, butonBoyu);
+        alt.Controls.AddRange(new Control[] { tamam, iptal });
+        alt.Controls.Add(Tema.Rol(new Panel { Dock = DockStyle.Top, Height = 1 }, TemaRolu.Cizgi));
 
-        Controls.AddRange(new Control[] { aciklama, _kutu, tamam, iptal });
+        Controls.AddRange(new Control[] { aciklama, _kutu, alt });
         AcceptButton = tamam;
         CancelButton = iptal;
         Tema.Rol(this, TemaRolu.Yuzey);
