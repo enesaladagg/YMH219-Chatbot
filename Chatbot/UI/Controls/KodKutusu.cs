@@ -5,15 +5,14 @@ namespace Chatbot.UI.Controls;
 
 /// <summary>
 /// Asistan balonunun içindeki tek bir kod bloğu: yuvarlak köşeli, balondan farklı tonda bir kutu.
-/// Üstte dil etiketi ve "Kodu kopyala" bağlantısı, altta eş aralıklı yazıyla seçilebilir kod durur.
+/// Üstte dil etiketi ve küçük "Kopyala" butonu (tıklanınca onay işaretine dönüşür), altta eş aralıklı yazıyla seçilebilir kod durur.
 /// Kod satırları sarılmaz; kutudan uzun satır varsa yalnızca kodun altında yatay kaydırma çubuğu çıkar.
 /// </summary>
 internal sealed class KodKutusu : Control, ITemaUyumlu
 {
-    private const string KopyalaYazisi = "Kodu kopyala";
 
     private readonly SecilebilirMetin _kod;
-    private readonly LinkLabel _kopyala;
+    private readonly KopyalaButonu _kopyala;
     private string _hamKod = "";
     private string _dil = "";
     private int _enUzunSatirGenisligi;
@@ -29,19 +28,9 @@ internal sealed class KodKutusu : Control, ITemaUyumlu
         _kod.WordWrap = false;
         Controls.Add(_kod);
 
-        _kopyala = new LinkLabel
-        {
-            Text = KopyalaYazisi,
-            Font = Tema.CokKucuk,
-            AutoSize = true,
-            Padding = Padding.Empty,
-            Margin = Padding.Empty,
-            LinkBehavior = LinkBehavior.HoverUnderline,
-            TabStop = false
-        };
-        _kopyala.LinkClicked += (_, _) => PanoYardimcisi.Kopyala(_kopyala, _hamKod);
-        // Bağlantının genişliği değişirse (ör. yazı tipi) sağa yaslı kalsın.
-        _kopyala.SizeChanged += (_, _) => BaglantiyiYerlestir();
+        _kopyala = new KopyalaButonu(() => _hamKod, "Kodu kopyala") { Size = new Size(Tema.Px(this, 24), Tema.Px(this, 24)) };
+        // Butonun boyutu değişirse sağa yaslı kalsın.
+        _kopyala.SizeChanged += (_, _) => ButonuYerlestir();
         Controls.Add(_kopyala);
 
         Guncelle(parca);
@@ -81,16 +70,16 @@ internal sealed class KodKutusu : Control, ITemaUyumlu
     }
 
     private int IcBosluk => Tema.Px(this, 10);
-    private int BaslikYuksekligi => Tema.Px(this, 26);
+    private int BaslikYuksekligi => Tema.Px(this, 30);
 
     /// <summary>Kutunun kod sarılmadan sığacağı genişlik (balonun doğal genişliğini bulmak için).</summary>
     public int DogalGenislik
     {
         get
         {
-            // Başlık (dil + bağlantı) sığsın ve kısa kodda kutu çok dar kalmasın diye en az 200 px.
+            // Başlık (dil + buton) sığsın ve kısa kodda kutu çok dar kalmasın diye en az 200 px.
             var baslik = Math.Max(Tema.Px(this, 200),
-                TextRenderer.MeasureText(_dil, Tema.CokKucuk).Width + _kopyala.PreferredWidth + Tema.Px(this, 24));
+                TextRenderer.MeasureText(_dil, Tema.CokKucuk).Width + _kopyala.Width + Tema.Px(this, 24));
             return Math.Max(baslik, _enUzunSatirGenisligi + 2 * IcBosluk + Tema.Px(this, 4));
         }
     }
@@ -113,12 +102,12 @@ internal sealed class KodKutusu : Control, ITemaUyumlu
 
         _kod.SetBounds(IcBosluk, BaslikYuksekligi + Tema.Px(this, 8), kodGenisligi, kodYuksekligi);
         Size = new Size(genislik, _kod.Bottom + Tema.Px(this, 8));
-        BaglantiyiYerlestir();
+        ButonuYerlestir();
     }
 
-    private void BaglantiyiYerlestir()
+    private void ButonuYerlestir()
     {
-        _kopyala.Location = new Point(Width - IcBosluk - _kopyala.Width,
+        _kopyala.Location = new Point(Width - Tema.Px(this, 4) - _kopyala.Width,
             (BaslikYuksekligi - _kopyala.Height) / 2);
     }
 
@@ -127,10 +116,8 @@ internal sealed class KodKutusu : Control, ITemaUyumlu
         BackColor = Tema.AsistanBalon;
         _kod.BackColor = Tema.KodZemin;
         _kod.ForeColor = Tema.Yazi;
-        _kopyala.BackColor = Tema.KodBaslikZemin;
-        _kopyala.LinkColor = Tema.Soluk;
-        _kopyala.ActiveLinkColor = Tema.Vurgu;
-        _kopyala.VisitedLinkColor = Tema.Soluk;
+        _kopyala.ArkaPlanRengi = Tema.KodBaslikZemin;
+        _kopyala.Invalidate();
         Tema.KaydirmaCubuguTemasi(_kod);
         Invalidate();
     }

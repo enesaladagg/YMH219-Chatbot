@@ -1,6 +1,7 @@
 using System.Drawing.Drawing2D;
 using Chatbot.Models;
 using Chatbot.Services;
+using Chatbot.UI.Animasyonlar;
 
 namespace Chatbot.UI.Controls;
 
@@ -19,21 +20,31 @@ internal enum BalonTuru
 /// ve bunlar balonun içinde alt alta dizilir. Kod paneli açıksa (<see cref="KodKartlari"/>) uzun kod blokları
 /// kutu yerine küçük bir <see cref="KodKarti"/> olarak gösterilir; tıklanınca kod sağdaki panelde açılır.
 /// Kullanıcı ve hata balonları düz metindir.
-/// Balonun altında küçük bir satır vardır: saat ve (asistan mesajlarında) "Kopyala",
-/// son yanıtta ayrıca "Yeniden üret" bağlantıları. Bağlantılar fare balonun üzerindeyken görünür.
+/// <para>
+/// Balonun altında sabit yükseklikte bir eylem satırı vardır: soluk renkte saat ve kısa ölçüm ("02:17 · 38 token/sn")
+/// ile küçük kare simge butonları. Asistan yanıtında Kopyala, Ayrıntılar (tüm ölçümler, kısaltmasız) ve son yanıtta
+/// Yeniden üret; kullanıcı mesajında Kopyala ve Düzenle; hata balonunda (varsa) Tekrar dene. Butonlar fare balonun
+/// üzerindeyken (son yanıtta her zaman) yumuşakça belirir; yerleri baştan ayrıldığı için belirince hiçbir şey kaymaz.
+/// </para>
 /// </summary>
 internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
 {
     private const TextFormatFlags OlcumBicimi =
         TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding;
     private const string DurdurulduNotu = "(yanıt durduruldu)";
-    private const string KopyalaYazisi = "Kopyala";
+    private const int EylemGecisiMs = 140;
 
     // Balonun içindeki parça kontrolleri, yukarıdan aşağı sırasıyla (metin kutuları ve kod kutuları).
     private readonly List<Control> _parcalar = new();
     private readonly string? _baslik;
-    private readonly LinkLabel? _kopyala;
-    private readonly LinkLabel? _yenidenUret;
+    // Eylem butonları (soldan sağa); hangisinin o an gösterileceğine EylemUygunMu karar verir.
+    private readonly List<AnimasyonluButon> _eylemler = new();
+    private readonly KopyalaButonu? _kopyala;
+    private readonly AnimasyonluButon? _ayrinti;
+    private readonly AnimasyonluButon? _yenidenUret;
+    private readonly AnimasyonluButon? _duzenle;
+    private readonly AnimasyonluButon? _tekrarDene;
+    private readonly AnimasyonluDeger _eylemGorunurlugu;
     private string _hamMetin = "";
     private int _sonEnFazlaGenislik = -1;
     private int _balonGenisligi;
@@ -43,11 +54,7 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
     private bool _kodKartlari;
     private int? _seciliKodSirasi;
     private readonly GirisAnimasyonu _giris;
-    private int _istatistikX;
-    private int _istatistikY;
-    // Ölçüm yazısı saat ve bağlantıların yanına sığmıyorsa onların altındaki ayrı satıra yazılır.
-    private bool _istatistikAltta;
-    private bool _istatistikGorunur;
+    private Rectangle _altYaziAlani;
 
     /// <summary>Balonun gösterdiği geçmiş mesajı; hata balonlarında ve canlı (akan) balonda null'dır.</summary>
     public Mesaj? Mesaj { get; }
@@ -56,14 +63,22 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
 
     public OgeHizasi Hiza => Tur == BalonTuru.Kullanici ? OgeHizasi.Sag : OgeHizasi.Sol;
 
-    /// <summary>Kullanıcı bu balondaki "Yeniden üret" bağlantısına tıkladı.</summary>
+    /// <summary>Kullanıcı bu balondaki "Yeniden üret" butonuna tıkladı.</summary>
     public event EventHandler? YenidenUretIstendi;
+
+    /// <summary>Kullanıcı kendi mesajındaki "Düzenle" butonuna tıkladı; değer mesajın metnidir.</summary>
+    public event EventHandler<string>? DuzenleIstendi;
+
+    /// <summary>Kullanıcı hata balonundaki "Tekrar dene" butonuna tıkladı.</summary>
+    public event EventHandler? TekrarDeneIstendi;
 
     /// <summary>Kullanıcı bir kod kartına tıkladı; değer kartın sırasıdır (0'dan başlar).</summary>
     public event EventHandler<int>? KodAcIstendi;
 
     /// <param name="kodKartlari">Uzun kodlar kart olarak mı gösterilsin? (bkz. <see cref="KodKartlari"/>)</param>
-    public MesajBalonu(BalonTuru tur, string metin, Mesaj? mesaj = null, string? baslik = null, bool kodKartlari = false)
+    /// <param name="tekrarDenenebilir">Hata balonunda "Tekrar dene" butonu gösterilsin mi?</param>
+    public MesajBalonu(BalonTuru tur, string metin, Mesaj? mesaj = null, string? baslik = null, bool kodKartlari = false,
+        bool tekrarDenenebilir = false)
     {
         Tur = tur;
         Mesaj = mesaj;
@@ -73,28 +88,62 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
         // Kendi çizimimizi çift tamponla yapıyoruz ki yeniden boyutlandırmada titreme olmasın.
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                  | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        _eylemGorunurlugu = new AnimasyonluDeger(this, EylemGecisiMs, degisti: EylemleriBoya);
 
-        // Kopyala/Yeniden üret yalnızca geçmişteki asistan mesajlarında anlamlıdır.
-        if (tur == BalonTuru.Asistan && mesaj is not null)
+        // Eylemler yalnızca geçmişteki mesajlarda anlamlıdır (canlı, akan balonda yok).
+        if (mesaj is not null && tur != BalonTuru.Hata)
         {
-            _kopyala = BaglantiOlustur(KopyalaYazisi);
             // Balonun tamamı, Markdown işaretleriyle birlikte asıl hâliyle kopyalanır.
-            _kopyala.LinkClicked += (_, _) => PanoYardimcisi.Kopyala(_kopyala, mesaj.Icerik);
-            _yenidenUret = BaglantiOlustur("Yeniden üret");
-            _yenidenUret.LinkClicked += (_, _) => YenidenUretIstendi?.Invoke(this, EventArgs.Empty);
+            _kopyala = (KopyalaButonu)EylemEkle(new KopyalaButonu(() => mesaj.Icerik,
+                tur == BalonTuru.Asistan ? "Yanıtı kopyala (Markdown)" : "Mesajı kopyala"));
+            if (tur == BalonTuru.Asistan)
+            {
+                if (mesaj.Istatistik is { } olcum)
+                {
+                    _ayrinti = EylemEkle(new AnimasyonluButon(ButonTuru.KucukSimge, simge: Simgeler.Bilgi));
+                    Ipucu.Ayarla(_ayrinti, olcum.Ayrinti());
+                    _ayrinti.AccessibleName = "Yanıt ayrıntıları";
+                    _ayrinti.AccessibleDescription = olcum.Ayrinti();
+                    // Klavyeyle veya tıklanarak da açılabilsin (ipucu yalnızca fare beklemesiyle çıkar).
+                    _ayrinti.Click += (_, _) => Ipucu.Goster(_ayrinti, olcum.Ayrinti());
+                }
+                _yenidenUret = EylemEkle(new AnimasyonluButon(ButonTuru.KucukSimge, simge: Simgeler.Yenile));
+                Ipucu.Ayarla(_yenidenUret, "Yeniden üret (/tekrar)");
+                _yenidenUret.Click += (_, _) => YenidenUretIstendi?.Invoke(this, EventArgs.Empty);
+            }
+            else
+            {
+                _duzenle = EylemEkle(new AnimasyonluButon(ButonTuru.KucukSimge, simge: Simgeler.Kalem));
+                Ipucu.Ayarla(_duzenle, "Düzenle: metni mesaj kutusuna alır");
+                _duzenle.Click += (_, _) => DuzenleIstendi?.Invoke(this, mesaj.Icerik);
+            }
+        }
+        else if (tur == BalonTuru.Hata && tekrarDenenebilir)
+        {
+            _tekrarDene = EylemEkle(new AnimasyonluButon(ButonTuru.Ikincil, "Tekrar dene", Simgeler.Yenile) { Font = Tema.Kucuk });
+            _tekrarDene.Size = new Size(TextRenderer.MeasureText("Tekrar dene", Tema.Kucuk).Width + Tema.Px(this, 40),
+                Tema.Px(this, Tema.KucukButonBoyu));
+            Ipucu.Ayarla(_tekrarDene, "Aynı isteği yeniden gönder");
+            _tekrarDene.Click += (_, _) =>
+            {
+                // Tek seferlik: ikinci bir tıklama aynı isteği iki kez göndermesin.
+                if (!_tekrarDene.Enabled) return;
+                _tekrarDene.Enabled = false;
+                TekrarDeneIstendi?.Invoke(this, EventArgs.Empty);
+            };
         }
 
-        // Fare balonun veya içindeki kontrollerin üzerine gelince bağlantılar görünür.
+        // Fare balonun veya içindeki kontrollerin üzerine gelince eylemler görünür.
         FareyiIzle(this);
-        _giris = new GirisAnimasyonu(this, bitti: BaglantilariGuncelle);
+        _giris = new GirisAnimasyonu(this, bitti: EylemleriGuncelle);
 
         MetniGuncelle(metin);
         TemaUygula();
-        BaglantilariGuncelle();
+        EylemleriGuncelle();
     }
 
     /// <summary>
-    /// Son asistan yanıtı mı? Öyleyse "Yeniden üret" gösterilir ve bağlantılar fare üzerinde
+    /// Son asistan yanıtı mı? Öyleyse "Yeniden üret" gösterilir ve eylemler fare üzerinde
     /// olmasa da görünür kalır. Panel yanıt beklenirken bunu false yapar.
     /// </summary>
     public bool SonYanit
@@ -104,7 +153,7 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
         {
             if (_sonYanit == value) return;
             _sonYanit = value;
-            BaglantilariGuncelle();
+            EylemleriGuncelle();
         }
     }
 
@@ -250,14 +299,7 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
     {
         BackColor = Tema.SohbetZemin;
         foreach (var parca in _parcalar) RenkleriUygula(parca);
-        foreach (var baglanti in new[] { _kopyala, _yenidenUret })
-        {
-            if (baglanti is null) continue;
-            baglanti.BackColor = Tema.SohbetZemin;
-            baglanti.LinkColor = Tema.Soluk;
-            baglanti.ActiveLinkColor = Tema.Vurgu;
-            baglanti.VisitedLinkColor = Tema.Soluk;
-        }
+        foreach (var eylem in _eylemler) eylem.TemaUygula(); // renklerini her çizimde Tema'dan okurlar
         Invalidate();
     }
 
@@ -303,17 +345,31 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
     private int NotYuksekligi => Mesaj?.Kesildi == true ? TextRenderer.MeasureText(DurdurulduNotu, Tema.KucukEgik).Height + Tema.Px(this, 2) : 0;
 
     /// <summary>
-    /// Yanıtın ölçümleri: "qwen2.5:3b · 142 token · 38 token/sn · 3,7 sn". Yalnızca ölçümü olan asistan mesajlarında;
-    /// bağlantılarla birlikte (fare üzerindeyken veya son yanıtta) görünür.
+    /// Yanıtın ölçümlerinin tek satırlık özeti: "qwen2.5:3b · 142 token · 38 token/sn · 3,7 sn". Yalnızca ölçümü olan
+    /// asistan mesajlarında vardır; ekranda kısaltılmadan "i" butonunun ipucunda (satır satır) gösterilir.
     /// </summary>
     internal string? IstatistikMetni => Tur == BalonTuru.Asistan ? Mesaj?.Istatistik?.Ozet() : null;
 
-    /// <summary>Ölçüm satırı şu an görünüyor mu? (testler için)</summary>
-    internal bool IstatistikGorunuyor => _istatistikGorunur && IstatistikMetni is not null;
+    /// <summary>Ölçüm ayrıntıları (ve diğer eylemler) şu an görünüyor mu? (testler için)</summary>
+    internal bool IstatistikGorunuyor => _eylemGorunurlugu.Hedef > 0 && _ayrinti is not null;
 
-    /// <summary>Saat yalnızca geçmişteki mesajlarda gösterilir (hata ve canlı balonda yok).</summary>
-    private string? SaatMetni => Mesaj?.Zaman.ToString("HH:mm");
-    private int AltSatirYuksekligi => SaatMetni is null ? 0 : TextRenderer.MeasureText("09:41", Tema.CokKucuk).Height + Tema.Px(this, 4);
+    /// <summary>
+    /// Eylem satırındaki soluk yazı: saat ve varsa tek bir kısa ölçüm ("02:17 · 38 token/sn"). Hiç kısaltılmaz;
+    /// ölçümlerin tamamı "i" butonunun ipucundadır.
+    /// </summary>
+    internal string? AltYazi => Mesaj is null ? null : AltYaziOlustur(Mesaj.Zaman, Tur == BalonTuru.Asistan ? Mesaj.Istatistik : null);
+
+    /// <summary>Saat ve kısa ölçümü birleştirir (arayüzden bağımsız; testlerde doğrudan denenir).</summary>
+    internal static string AltYaziOlustur(DateTime zaman, YanitIstatistigi? olcum) =>
+        olcum is null ? zaman.ToString("HH:mm") : $"{zaman:HH:mm} · {olcum.KisaOzet()}";
+
+    /// <summary>Gösterilen eylem butonları (testler için).</summary>
+    internal IReadOnlyList<AnimasyonluButon> Eylemler => _eylemler.Where(EylemUygunMu).ToList();
+
+    /// <summary>Eylem satırının yüksekliği: buton boyu + üstte küçük bir boşluk. Satır yoksa 0.</summary>
+    private int AltSatirYuksekligi => AltYazi is null && _eylemler.Count == 0 ? 0 : Tema.Px(this, Tema.KucukButonBoyu + Tema.Bosluk.XS + 2);
+    private int AltSatirUstu => _balonYuksekligi + Tema.Px(this, Tema.Bosluk.XS);
+    private int EylemAraligi => Tema.Px(this, 2);
 
     public void Boyutla(int enFazlaGenislik)
     {
@@ -368,13 +424,11 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
         _balonGenisligi = genislik + 2 * YatayBosluk;
         _balonYuksekligi = icYukseklik + BaslikYuksekligi + NotYuksekligi + 2 * DikeyBosluk;
 
-        // Alt satır (saat + bağlantılar) balondan geniş olabilir; kontrol ikisini de kapsar.
+        // Eylem satırı balondan geniş olabilir; kontrol ikisini de kapsar. Satırın yüksekliği her zaman ayrılır:
+        // butonlar belirip kaybolurken balonun altındaki öğeler kaymaz.
         var kaplanan = AvatarPayi + _balonGenisligi;
         var sinir = Math.Max(kaplanan, enFazlaGenislik);
-        _istatistikAltta = IstatistikMetni is not null && AltSatirGenisligi(istatistikDahil: true) > sinir;
-        var altGenislik = AltSatirGenisligi(istatistikDahil: !_istatistikAltta);
-        Size = new Size(Math.Min(Math.Max(kaplanan, altGenislik), sinir),
-                        _balonYuksekligi + AltSatirYuksekligi * (_istatistikAltta ? 2 : 1));
+        Size = new Size(Math.Min(Math.Max(kaplanan, AltSatirGenisligi()), sinir), _balonYuksekligi + AltSatirYuksekligi);
 
         // 3) Boyut belli olunca (sağa yaslı balonda X buna bağlı) parçaları alt alta yerleştir.
         var y = DikeyBosluk + BaslikYuksekligi;
@@ -389,51 +443,70 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
     /// <summary>Kullanıcı balonu sağa yaslı olduğu için balon kontrolün sağ kenarına çizilir.</summary>
     private int BalonX => Hiza == OgeHizasi.Sag ? Width - _balonGenisligi : AvatarPayi;
 
-    private int SaatGenisligi => SaatMetni is null ? 0 : TextRenderer.MeasureText(SaatMetni, Tema.CokKucuk, Size.Empty, TextFormatFlags.NoPadding).Width;
+    private int AltYaziGenisligi => AltYazi is null ? 0 : TextRenderer.MeasureText(AltYazi, Tema.CokKucuk, Size.Empty, TextFormatFlags.NoPadding).Width;
 
-    private int AltSatirGenisligi(bool istatistikDahil)
+    /// <summary>Alt yazının kenardan ve butonlardan uzaklığı.</summary>
+    private int AltYaziPayi => Tema.Px(this, Tema.Bosluk.S);
+
+    /// <summary>Eylem satırının toplam genişliği: alt yazı + (gösterilebilecek) bütün butonlar.</summary>
+    private int AltSatirGenisligi()
     {
-        var genislik = AvatarPayi + SaatGenisligi + Tema.Px(this, 4);
-        foreach (var baglanti in new[] { _kopyala, _yenidenUret })
-            if (baglanti is not null) genislik += baglanti.PreferredWidth + Tema.Px(this, 6);
-        if (istatistikDahil && IstatistikMetni is { } olcum)
-            genislik += Tema.Px(this, 6) + TextRenderer.MeasureText(olcum, Tema.CokKucuk, Size.Empty, TextFormatFlags.NoPadding).Width;
-        return genislik;
+        var butonlar = _eylemler.Where(EylemUygunMu).Sum(b => b.Width + EylemAraligi);
+        return AvatarPayi + Tema.Px(this, Tema.Bosluk.XS) + AltYaziGenisligi + AltYaziPayi + butonlar;
     }
 
+    /// <summary>
+    /// Asistan ve hata balonunda: soldan alt yazı, sonra butonlar. Kullanıcı balonunda (sağa yaslı) ayna görüntüsü:
+    /// sağ kenarda alt yazı, solunda butonlar. Butonlar ve yazı aynı dikey merkezde durur.
+    /// </summary>
     private void AltSatiriYerlestir()
     {
-        var y = _balonYuksekligi + Tema.Px(this, 2);
-        var x = BalonX + Tema.Px(this, 4) + SaatGenisligi + Tema.Px(this, 8);
-        foreach (var baglanti in new[] { _kopyala, _yenidenUret })
+        var ust = AltSatirUstu;
+        var satirYuksekligi = Tema.Px(this, Tema.KucukButonBoyu);
+        var yaziGenisligi = AltYaziGenisligi;
+        var butonlar = _eylemler.Where(EylemUygunMu).ToList();
+        if (Hiza == OgeHizasi.Sag)
         {
-            if (baglanti is null) continue;
-            baglanti.Location = new Point(x, y);
-            x += baglanti.PreferredWidth + Tema.Px(this, 6);
+            var yaziX = Width - Tema.Px(this, Tema.Bosluk.XS) - yaziGenisligi;
+            _altYaziAlani = new Rectangle(yaziX, ust, yaziGenisligi, satirYuksekligi);
+            var x = yaziX - (yaziGenisligi > 0 ? AltYaziPayi : 0);
+            for (var i = butonlar.Count - 1; i >= 0; i--)
+            {
+                x -= butonlar[i].Width;
+                butonlar[i].Location = new Point(x, ust);
+                x -= EylemAraligi;
+            }
+            return;
         }
-        (_istatistikX, _istatistikY) = _istatistikAltta
-            ? (BalonX + Tema.Px(this, 4), _balonYuksekligi + AltSatirYuksekligi + Tema.Px(this, 1))
-            : (x, _balonYuksekligi + Tema.Px(this, 3));
-    }
 
-    private LinkLabel BaglantiOlustur(string metin)
-    {
-        var baglanti = new LinkLabel
+        var solX = BalonX + Tema.Px(this, Tema.Bosluk.XS);
+        _altYaziAlani = new Rectangle(solX, ust, yaziGenisligi, satirYuksekligi);
+        // Hata balonunda saat yok; "Tekrar dene" balonun hizasından başlar.
+        var bx = solX + (yaziGenisligi > 0 ? yaziGenisligi + AltYaziPayi : -Tema.Px(this, Tema.Bosluk.XS));
+        foreach (var buton in butonlar)
         {
-            Text = metin,
-            Font = Tema.CokKucuk,
-            AutoSize = true,
-            Padding = Padding.Empty,
-            Margin = Padding.Empty,
-            LinkBehavior = LinkBehavior.HoverUnderline,
-            TabStop = false
-        };
-        FareyiIzle(baglanti);
-        Controls.Add(baglanti);
-        return baglanti;
+            buton.Location = new Point(bx, ust);
+            bx += buton.Width + EylemAraligi;
+        }
     }
 
-    /// <summary>Kontrolün ve içindeki tüm kontrollerin fare giriş/çıkışını izler (bağlantıları göstermek için).</summary>
+    private AnimasyonluButon EylemEkle(AnimasyonluButon buton)
+    {
+        buton.Visible = false;
+        buton.Opaklik = 0;
+        // Ekran okuyucu ve klavye: butonlar Tab ile gezilebilir; odak alan buton satırı görünür tutar.
+        buton.GotFocus += (_, _) => EylemleriGuncelle();
+        buton.LostFocus += (_, _) => EylemleriGuncelle();
+        _eylemler.Add(buton);
+        Controls.Add(buton);
+        FareyiIzle(buton);
+        return buton;
+    }
+
+    /// <summary>Buton bu balonda şu an gösterilebilir mi? (Yeniden üret yalnızca son yanıtta.)</summary>
+    private bool EylemUygunMu(AnimasyonluButon buton) => buton != _yenidenUret || _sonYanit;
+
+    /// <summary>Kontrolün ve içindeki tüm kontrollerin fare giriş/çıkışını izler (eylemleri göstermek için).</summary>
     private void FareyiIzle(Control kontrol)
     {
         kontrol.MouseEnter += (_, _) => UzerindeAyarla(true);
@@ -442,17 +515,30 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
         foreach (Control alt in kontrol.Controls) FareyiIzle(alt);
     }
 
-    private void BaglantilariGuncelle()
+    /// <summary>Eylemlerin görünmesi gerekip gerekmediğini hesaplar ve görünürlüğü o yöne canlandırır.</summary>
+    private void EylemleriGuncelle()
     {
-        // Giriş animasyonu sürerken bağlantılar gizli kalır; yoksa kayan görüntünün üstünde bir an belirirler.
+        if (_eylemler.Count == 0) return;
+        // Giriş animasyonu sürerken eylemler gizli kalır; yoksa kayan görüntünün üstünde bir an belirirler.
         var animasyonSuruyor = _giris is not null && _giris.Suruyor;
-        var goster = !animasyonSuruyor && (_uzerinde || _sonYanit);
-        if (_kopyala is not null) _kopyala.Visible = goster;
-        if (_yenidenUret is not null) _yenidenUret.Visible = goster && _sonYanit;
-        if (_istatistikGorunur != goster)
+        var odakta = _eylemler.Any(b => b.Focused);
+        var goster = _tekrarDene is not null || odakta || (!animasyonSuruyor && (_uzerinde || _sonYanit));
+        if (goster) EylemleriBoya(); // görünür yapılacak butonlar hemen yerleşsin (Yeniden üret sonradan eklenebilir)
+        AltSatiriYerlestir();
+        _eylemGorunurlugu.Hedefle(goster ? 1 : 0);
+        EylemleriBoya();
+    }
+
+    /// <summary>Görünürlük değeri değiştikçe butonları soldurur/belirtir; tamamen sönen buton gizlenir (Tab'da atlanır).</summary>
+    private void EylemleriBoya()
+    {
+        var deger = _eylemGorunurlugu.Deger;
+        var hedef = _eylemGorunurlugu.Hedef;
+        foreach (var buton in _eylemler)
         {
-            _istatistikGorunur = goster;
-            Invalidate();
+            var uygun = EylemUygunMu(buton);
+            buton.Opaklik = uygun ? deger : 0;
+            buton.Visible = uygun && (deger > 0 || hedef > 0);
         }
     }
 
@@ -460,7 +546,7 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
     {
         if (_uzerinde == uzerinde) return;
         _uzerinde = uzerinde;
-        BaglantilariGuncelle();
+        EylemleriGuncelle();
     }
 
     /// <summary>
@@ -504,19 +590,10 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
                 new Point(BalonX + YatayBosluk, _parcalar[^1].Bottom + Tema.Px(this, 2)), Tema.Soluk, TextFormatFlags.NoPadding);
         }
 
-        if (SaatMetni is { } saat)
+        if (AltYazi is { } altYazi)
         {
-            var genislik = SaatGenisligi;
-            var x = Hiza == OgeHizasi.Sag ? Width - genislik - Tema.Px(this, 4) : BalonX + Tema.Px(this, 4);
-            TextRenderer.DrawText(g, saat, Tema.CokKucuk, new Point(x, _balonYuksekligi + Tema.Px(this, 3)),
-                Tema.Soluk, TextFormatFlags.NoPadding);
-        }
-
-        if (IstatistikGorunuyor)
-        {
-            TextRenderer.DrawText(g, IstatistikMetni, Tema.CokKucuk,
-                new Rectangle(_istatistikX, _istatistikY, Math.Max(0, Width - _istatistikX), AltSatirYuksekligi),
-                Tema.Soluk, TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+            TextRenderer.DrawText(g, altYazi, Tema.CokKucuk, _altYaziAlani, Tema.Soluk,
+                TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
 
         // Asistan balonunun solunda logolu küçük simge: yanıtın modelden geldiğini görsel olarak ayırır.

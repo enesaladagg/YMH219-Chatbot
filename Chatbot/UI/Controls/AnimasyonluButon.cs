@@ -14,7 +14,13 @@ internal enum ButonTuru
     Ikincil,
 
     /// <summary>Yalnızca simgeden oluşan, üzerine gelince yuvarlak zemini beliren buton (üst çubuk).</summary>
-    Simge
+    Simge,
+
+    /// <summary>
+    /// Küçük, köşeleri yuvarlak kare simge butonu (mesaj balonunun altındaki Kopyala / Yeniden üret gibi).
+    /// Durgunken yalnızca soluk simge görünür; üzerine gelince yumuşak bir zemin belirir.
+    /// </summary>
+    KucukSimge
 }
 
 /// <summary>
@@ -79,13 +85,16 @@ internal class AnimasyonluButon : Button, ITemaUyumlu
         _tur = tur;
         _simge = simge;
         Text = metin;
-        Font = tur == ButonTuru.Simge ? Tema.Simge : Tema.Kalin;
-        Size = tur == ButonTuru.Simge
+        Font = tur switch { ButonTuru.Simge => Tema.Simge, ButonTuru.KucukSimge => Tema.CokKucuk, _ => Tema.Kalin };
+        Size = tur == ButonTuru.KucukSimge
+            ? new Size(Tema.Px(this, Tema.KucukButonBoyu), Tema.Px(this, Tema.KucukButonBoyu))
+            : tur == ButonTuru.Simge
             ? new Size(Tema.Px(this, 36), Tema.Px(this, 36))
             : new Size(Tema.Px(this, 96), Tema.Px(this, 36));
 
         _uzerinde = new AnimasyonluDeger(this, UzerindeSuresiMs);
         _basili = new AnimasyonluDeger(this, BasmaSuresiMs);
+        if (tur == ButonTuru.KucukSimge) KoseYaricapi = Tema.Yaricap.Kucuk;
     }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -114,6 +123,25 @@ internal class AnimasyonluButon : Button, ITemaUyumlu
     /// <summary>true ise ikincil buton yazısı kırmızı olur (ör. "Tüm sohbetleri sil"); geri alınamayan işleri ayırt eder.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Tehlikeli { get; set; }
+
+    private double _opaklik = 1;
+
+    /// <summary>
+    /// Butonun görünürlük oranı (0..1). 1'den küçükse buton zemin rengine doğru solar; mesaj balonundaki eylem
+    /// butonları böylece yer değiştirmeden yumuşakça belirip kaybolur.
+    /// </summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public double Opaklik
+    {
+        get => _opaklik;
+        set
+        {
+            value = Math.Clamp(value, 0, 1);
+            if (_opaklik == value) return;
+            _opaklik = value;
+            Invalidate();
+        }
+    }
 
     /// <summary>Köşe yarıçapı (96 DPI'da). Simge butonları her zaman yuvarlaktır.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -238,7 +266,14 @@ internal class AnimasyonluButon : Button, ITemaUyumlu
     }
 
     /// <summary>Butonun arkasındaki rengi (yuvarlak köşelerin dışı bu renkle doldurulur).</summary>
-    protected Color ArkaPlan => Parent?.BackColor ?? Tema.Yuzey;
+    protected Color ArkaPlan => ArkaPlanRengi ?? Parent?.BackColor ?? Tema.Yuzey;
+
+    /// <summary>
+    /// Butonun arkasındaki renk üst kontrolün zemininden farklıysa (ör. kod kutusunun başlık şeridi) buraya yazılır;
+    /// null ise üst kontrolün rengi kullanılır.
+    /// </summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color? ArkaPlanRengi { get; set; }
 
     // ---------------------------------------------------------------- Çizim
 
@@ -278,6 +313,13 @@ internal class AnimasyonluButon : Button, ITemaUyumlu
 
         // Odak halkası yalnızca klavyeyle gezinirken (Tab) görünür; fareyle tıklayınca çıkmaz.
         if (Focused && ShowFocusCues) OdakHalkasiCiz(g, alan);
+
+        // Solma: zemin düz renk olduğu için üstüne o renkte yarı saydam bir örtü çizmek, butonu tam olarak soldurur.
+        if (_opaklik < 1)
+        {
+            using var ortu = new SolidBrush(Yumusatma.Saydamlastir(ArkaPlan, 1 - _opaklik));
+            g.FillRectangle(ortu, ClientRectangle);
+        }
     }
 
     private void DalgalariCiz(Graphics g, GraphicsPath yol)
@@ -313,7 +355,12 @@ internal class AnimasyonluButon : Button, ITemaUyumlu
     {
         const TextFormatFlags Bicim = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding
                                       | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-        var simgeFontu = _tur == ButonTuru.Simge ? Font : Tema.SimgeFontu(Font.SizeInPoints * 0.95f);
+        var simgeFontu = _tur switch
+        {
+            ButonTuru.Simge => Font,
+            ButonTuru.KucukSimge => Tema.SimgeFontu(Tema.KucukSimgeBoyutu),
+            _ => Tema.SimgeFontu(Font.SizeInPoints * 0.95f)
+        };
 
         var simgeGenisligi = _simge.Length == 0 ? 0 : TextRenderer.MeasureText(g, _simge, simgeFontu, Size.Empty, TextFormatFlags.NoPadding).Width;
         var yaziGenisligi = Text.Length == 0 ? 0 : TextRenderer.MeasureText(g, Text, Font, Size.Empty, TextFormatFlags.NoPadding).Width;

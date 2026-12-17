@@ -50,10 +50,11 @@ public sealed partial class MainForm
             }
         }
 
-        _girdi.Kutu.Clear();
+        // "Tekrar dene" ile yeniden gönderilirken kutuda kullanıcının yeni yazdığı bir metin varsa silinmez.
+        if (_girdi.Kutu.Text == ham) _girdi.Kutu.Clear();
         await YanitBekleAsync(iptal => _ayarlar.AkisAcik
             ? _servis.GonderAkisAsync(metin, ParcaGeldi, iptal)
-            : _servis.GonderAsync(metin, iptal), geriKonacak: ham);
+            : _servis.GonderAsync(metin, iptal), geriKonacak: ham, tekrar: () => MesajGonderAsync(metin, ham));
     }
 
     /// <summary>Son asistan yanıtını siler ve aynı soru için yenisini (akışla) üretir.</summary>
@@ -65,14 +66,15 @@ public sealed partial class MainForm
             _sohbet.BilgiEkle("Yeniden üretilecek bir yanıt yok.");
             return;
         }
-        await YanitBekleAsync(iptal => _servis.SonYanitiYenidenUretAsync(ParcaGeldi, iptal), geriKonacak: null);
+        await YanitBekleAsync(iptal => _servis.SonYanitiYenidenUretAsync(ParcaGeldi, iptal), geriKonacak: null, tekrar: YenidenUretAsync);
     }
 
     /// <summary>
     /// Gönderme ve yeniden üretmenin ortak kısmı: bekleme moduna geçer, işi çalıştırır, hataları
     /// kullanıcıya uygun biçimde gösterir ve başarılı yanıttan sonra sohbeti otomatik kaydeder.
     /// </summary>
-    private async Task YanitBekleAsync(Func<CancellationToken, Task<Mesaj>> islem, string? geriKonacak)
+    /// <param name="tekrar">Hata balonundaki "Tekrar dene" butonunun yapacağı iş (aynı isteği yeniden gönderir).</param>
+    private async Task YanitBekleAsync(Func<CancellationToken, Task<Mesaj>> islem, string? geriKonacak, Func<Task> tekrar)
     {
         _istekIptal = CancellationTokenSource.CreateLinkedTokenSource(_kapanis.Token);
         BeklemeModu(true);
@@ -95,7 +97,7 @@ public sealed partial class MainForm
         catch (SohbetHatasi hata)
         {
             if (IsDisposed) return;
-            _sohbet.HataEkle(hata.Message, hata.Ipucu);
+            _sohbet.HataEkle(hata.Message, hata.Ipucu, () => Calistir(() => TekrarDeneAsync(tekrar)));
             if (geriKonacak is not null) _girdi.MetniGeriKoy(geriKonacak);
             if (hata.Tur == HataTuru.BaglantiYok) BaglantiHatasiGoster(hata);
         }
@@ -117,6 +119,17 @@ public sealed partial class MainForm
                 _girdi.Kutu.Focus();
             }
         }
+    }
+
+    /// <summary>Hata balonundaki "Tekrar dene": süren bir yanıt yoksa aynı isteği yeniden gönderir.</summary>
+    private Task TekrarDeneAsync(Func<Task> tekrar)
+    {
+        if (_bekliyor)
+        {
+            _sohbet.BilgiEkle("Önce süren yanıtın bitmesini bekleyin.");
+            return Task.CompletedTask;
+        }
+        return tekrar();
     }
 
     /// <summary>Servis her yeni parçada o ana kadarki tam metni verir; yalnızca saklanır, ekrana zamanlayıcı aktarır.</summary>

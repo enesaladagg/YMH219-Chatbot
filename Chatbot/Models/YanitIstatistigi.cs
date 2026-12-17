@@ -55,11 +55,43 @@ public sealed record YanitIstatistigi
         var parcalar = new List<string>();
         if (!string.IsNullOrWhiteSpace(Model)) parcalar.Add(Model);
         if (TokenSayisi is { } token) parcalar.Add($"{token} token");
-        if (TokenHizi is { } hiz) parcalar.Add($"{hiz.ToString(hiz >= 10 ? "0" : "0.0", Turkce)} token/sn");
+        if (TokenHizi is { } hiz) parcalar.Add(HizMetni(hiz));
         parcalar.Add(SureMetni(ToplamSure));
         if (YuklemeSuresi is { TotalSeconds: >= 1 } yukleme) parcalar.Add($"model yüklemesi {SureMetni(yukleme)}");
         return string.Join(" · ", parcalar);
     }
+
+    /// <summary>
+    /// Balonun altındaki saat yanına sığan tek ölçüm: hız biliniyorsa "38 token/sn", bilinmiyorsa toplam süre ("3,7 sn").
+    /// Ayrıntıların tamamı <see cref="Ayrinti"/>'dadır.
+    /// </summary>
+    public string KisaOzet() => TokenHizi is { } hiz ? HizMetni(hiz) : SureMetni(ToplamSure);
+
+    /// <summary>
+    /// Ölçümlerin tamamı, her biri ayrı satırda ve hiçbiri kısaltılmadan (balonun "i" simgesinin ipucu):
+    /// <code>
+    /// Model: qwen2.5:3b
+    /// Üretilen: 142 token
+    /// Hız: 38 token/sn
+    /// Toplam süre: 3,7 sn
+    /// Model yüklemesi: 5,3 sn
+    /// </code>
+    /// Bilinmeyen değerlerin satırı hiç yazılmaz.
+    /// </summary>
+    public string Ayrinti()
+    {
+        var satirlar = new List<string>();
+        if (!string.IsNullOrWhiteSpace(Model)) satirlar.Add($"Model: {Model}");
+        if (TokenSayisi is { } token)
+            satirlar.Add(IstemTokenSayisi is { } istem ? $"Üretilen: {token} token (istem: {istem} token)" : $"Üretilen: {token} token");
+        if (TokenHizi is { } hiz) satirlar.Add($"Hız: {HizMetni(hiz)}");
+        satirlar.Add($"Toplam süre: {SureMetni(ToplamSure)}");
+        if (YuklemeSuresi is { TotalMilliseconds: > 0 } yukleme) satirlar.Add($"Model yüklemesi: {SureMetni(yukleme)}");
+        return string.Join("\n", satirlar);
+    }
+
+    /// <summary>"38 token/sn"; 10'dan küçük hızlar bir ondalıkla ("7,5 token/sn").</summary>
+    public static string HizMetni(double hiz) => $"{hiz.ToString(hiz >= 10 ? "0" : "0.0", Turkce)} token/sn";
 
     /// <summary>Kısa süre yazısı: 1 saniyeden kısa ise "850 ms", değilse "3,7 sn".</summary>
     public static string SureMetni(TimeSpan sure) => sure.TotalSeconds < 1

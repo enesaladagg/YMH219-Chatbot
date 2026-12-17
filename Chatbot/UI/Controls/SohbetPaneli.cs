@@ -68,6 +68,9 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
     /// <summary>Bir asistan balonunda "Yeniden üret"e tıklandı.</summary>
     public event EventHandler? YenidenUretIstendi;
 
+    /// <summary>Bir kullanıcı balonunda "Düzenle"ye tıklandı; değer mesajın metnidir.</summary>
+    public event EventHandler<string>? DuzenleIstendi;
+
     /// <summary>Boş ekrandaki bir öneri çipine tıklandı.</summary>
     public event EventHandler<Oneri>? OneriSecildi;
 
@@ -225,6 +228,7 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
 
                 var balon = BalonOlustur(kullanici ? BalonTuru.Kullanici : BalonTuru.Asistan, mesaj.Icerik, mesaj);
                 balon.YenidenUretIstendi += (_, _) => YenidenUretIstendi?.Invoke(this, EventArgs.Empty);
+                balon.DuzenleIstendi += (_, metin) => DuzenleIstendi?.Invoke(this, metin);
                 OgeEkle(balon);
                 if (canliYerine) kalicilasan = balon;
                 eklenenSayisi++;
@@ -247,14 +251,19 @@ internal sealed class SohbetPaneli : Panel, ITemaUyumlu
             foreach (var oge in canlandirilacaklar) oge.GirisOynat();
     }
 
-    /// <summary>Kırmızı tonlu bir hata balonu ekler (geçmişe yazılmaz).</summary>
-    public void HataEkle(string mesaj, string ipucu)
+    /// <summary>
+    /// Kırmızı tonlu bir hata balonu ekler (geçmişe yazılmaz). <paramref name="tekrarDene"/> verilirse balonun altında
+    /// "Tekrar dene" butonu çıkar ve tıklanınca bu iş çalıştırılır.
+    /// </summary>
+    public MesajBalonu HataEkle(string mesaj, string ipucu, Action? tekrarDene = null)
     {
         var metin = string.IsNullOrWhiteSpace(ipucu) ? mesaj : $"{mesaj}\n\n{ipucu}";
-        var balon = new MesajBalonu(BalonTuru.Hata, metin, baslik: "Bir sorun oluştu");
+        var balon = new MesajBalonu(BalonTuru.Hata, metin, baslik: "Bir sorun oluştu", tekrarDenenebilir: tekrarDene is not null);
+        if (tekrarDene is not null) balon.TekrarDeneIstendi += (_, _) => tekrarDene();
         OgeEkle(balon);
         Yenile(true);
         balon.GirisOynat();
+        return balon;
     }
 
     /// <summary>Ortada küçük, gri bir sistem bilgisi balonu ekler (geçmişe yazılmaz).</summary>
