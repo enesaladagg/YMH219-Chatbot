@@ -215,6 +215,7 @@ public sealed partial class MainForm : Form
         _liste.JsonIstendi += (_, id) => Calistir(() => SohbetiDisaAktar(id, markdown: false));
         _liste.SilIstendi += (_, id) => Calistir(() => SohbetiSil(id));
         _liste.IceAktarIstendi += (_, _) => Calistir(SohbetIceAktar);
+        _liste.AramaDegisti += (_, _) => Calistir(SohbetListesiniYenile);
     }
 
     private void GecmisDegisti()
@@ -241,6 +242,9 @@ public sealed partial class MainForm : Form
                 return true;
             case Keys.Control | Keys.T:
                 Calistir(() => TemayiDegistir(!Tema.Koyu));
+                return true;
+            case Keys.Control | Keys.F:
+                Calistir(AramayaGec);
                 return true;
         }
         return base.ProcessCmdKey(ref msg, keyData);

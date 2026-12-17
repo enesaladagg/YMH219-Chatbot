@@ -1,24 +1,29 @@
-using Chatbot.Models;
 using Chatbot.Services;
 
 namespace Chatbot.UI.Controls;
 
 /// <summary>
-/// Soldaki "Sohbetler" paneli: yeni sohbet butonu, kayıtlı sohbetlerin listesi (başlık + göreli tarih)
-/// ve içe aktarma butonu. Sağ tık menüsünden yeniden adlandırma, dışa aktarma ve silme istenir.
-/// Panel hiçbir işi kendisi yapmaz; yalnızca olay (event) yayınlar, işi ana pencere yapar.
+/// Soldaki "Sohbetler" paneli: yeni sohbet butonu, arama kutusu, kayıtlı sohbetlerin listesi
+/// (başlık + göreli tarih ya da aramada bulunan alıntı) ve içe aktarma butonu. Sağ tık menüsünden
+/// yeniden adlandırma, dışa aktarma ve silme istenir.
+/// Panel hiçbir işi kendisi yapmaz; yalnızca olay (event) yayınlar, işi (arama dahil) ana pencere yapar.
 /// </summary>
 internal sealed class SohbetListesi : Panel, ITemaUyumlu
 {
+    private const string BosMetni = "Henüz kayıtlı sohbet yok.";
+    private const string SonucYokMetni = "Sonuç bulunamadı";
+
     private readonly Button _yeni = new() { Text = "+  Yeni sohbet" };
+    private readonly AramaKutusu _arama = new() { Dock = DockStyle.Fill };
     private readonly Button _iceAktar = new() { Text = "İçe aktar…" };
     private readonly ListBox _liste = new();
-    private readonly Label _bos = new() { Text = "Henüz kayıtlı sohbet yok.", AutoSize = false, TextAlign = ContentAlignment.TopCenter };
+    private readonly Label _bos = new() { Text = BosMetni, AutoSize = false, TextAlign = ContentAlignment.TopCenter };
     private readonly ContextMenuStrip _menu = new();
     private readonly Panel _cizgi = new() { Dock = DockStyle.Right, Width = 1 };
     private int _uzerindeIndeks = -1;
     private Guid? _menuHedefi;
     private Guid? _seciliId;
+    private string _sonArama = "";
 
     public SohbetListesi()
     {
@@ -39,6 +44,12 @@ internal sealed class SohbetListesi : Panel, ITemaUyumlu
         _iceAktar.Height = Tema.Px(this, 32);
         _iceAktar.Font = Tema.Kucuk;
         _iceAktar.Click += (_, _) => IceAktarIstendi?.Invoke(this, EventArgs.Empty);
+
+        // Arama kutusu "Yeni sohbet"in altında, üstten biraz boşlukla durur.
+        var aramaAlani = new Panel { Dock = DockStyle.Top, Height = _arama.Height + Tema.Px(this, 10), Padding = new Padding(0, Tema.Px(this, 10), 0, 0) };
+        aramaAlani.Controls.Add(_arama);
+        _arama.AramaDegisti += (_, _) => AramaDegisti?.Invoke(this, EventArgs.Empty);
+        _arama.Kutu.KeyDown += Arama_KeyDown;
 
         var baslik = new Label
         {
@@ -76,6 +87,7 @@ internal sealed class SohbetListesi : Panel, ITemaUyumlu
         listeAlani.Controls.Add(_bos);
         Controls.Add(listeAlani);
         Controls.Add(baslik);
+        Controls.Add(aramaAlani);
         Controls.Add(_yeni);
         Controls.Add(_iceAktar);
         Controls.Add(Tema.Rol(_cizgi, TemaRolu.Cizgi));
@@ -92,6 +104,23 @@ internal sealed class SohbetListesi : Panel, ITemaUyumlu
     public event EventHandler<Guid>? JsonIstendi;
     public event EventHandler<Guid>? SilIstendi;
 
+    /// <summary>Arama metni değişti (kısa bir beklemeden sonra); ana pencere listeyi yeniden doldurmalı.</summary>
+    public event EventHandler? AramaDegisti;
+
+    /// <summary>Arama kutusundaki metin. Boşsa tüm sohbetler listelenir.</summary>
+    public string AramaMetni
+    {
+        get => _arama.Metin;
+        set => _arama.Kutu.Text = value;
+    }
+
+    /// <summary>Ctrl+F: arama kutusuna odaklanır ve yazılanı seçer (hemen üzerine yazılabilsin).</summary>
+    public void AramayaOdaklan()
+    {
+        _arama.Kutu.Focus();
+        _arama.Kutu.SelectAll();
+    }
+
     /// <summary>Listede vurgulanan (ekranda açık olan) sohbet.</summary>
     public Guid? SeciliId
     {
@@ -103,16 +132,20 @@ internal sealed class SohbetListesi : Panel, ITemaUyumlu
         }
     }
 
-    /// <summary>Listedeki sohbet özetleri (testler için).</summary>
-    public IReadOnlyList<SohbetOzeti> Sohbetler => _liste.Items.Cast<SohbetOzeti>().ToList();
+    /// <summary>Listede görünen sohbetler (arama varsa yalnızca bulunanlar).</summary>
+    public IReadOnlyList<AramaSonucu> Sohbetler => _liste.Items.Cast<AramaSonucu>().ToList();
 
-    /// <summary>Listeyi verilen özetlerle yeniden doldurur; kaydırma konumu korunur.</summary>
-    public void Doldur(IReadOnlyList<SohbetOzeti> sohbetler)
+    /// <summary>
+    /// Listeyi verilen sohbetlerle yeniden doldurur. Arama aynıysa (ör. otomatik kayıttan sonra)
+    /// kaydırma konumu korunur; arama değiştiyse liste başa döner.
+    /// </summary>
+    public void Doldur(IReadOnlyList<AramaSonucu> sohbetler)
     {
-        var ust = _liste.TopIndex;
+        var ust = AramaMetni == _sonArama ? _liste.TopIndex : 0;
+        _sonArama = AramaMetni;
         _liste.BeginUpdate();
         _liste.Items.Clear();
-        foreach (var ozet in sohbetler) _liste.Items.Add(ozet);
+        foreach (var sonuc in sohbetler) _liste.Items.Add(sonuc);
         _liste.EndUpdate();
         if (_liste.Items.Count > 0) _liste.TopIndex = Math.Min(ust, _liste.Items.Count - 1);
         BosDurumuGuncelle();
@@ -128,8 +161,10 @@ internal sealed class SohbetListesi : Panel, ITemaUyumlu
         _liste.Invalidate();
     }
 
+    /// <summary>Liste boşsa gri bir açıklama gösterilir: hiç sohbet yok mu, yoksa arama mı sonuç vermedi?</summary>
     private void BosDurumuGuncelle()
     {
+        _bos.Text = _sonArama.Length > 0 ? SonucYokMetni : BosMetni;
         _bos.Visible = _liste.Items.Count == 0;
         _liste.Visible = !_bos.Visible;
     }
@@ -155,7 +190,7 @@ internal sealed class SohbetListesi : Panel, ITemaUyumlu
     {
         var indeks = _liste.IndexFromPoint(e.Location);
         if (indeks < 0 || indeks >= _liste.Items.Count) return;
-        var ozet = (SohbetOzeti)_liste.Items[indeks];
+        var ozet = (AramaSonucu)_liste.Items[indeks];
 
         if (e.Button == MouseButtons.Left)
         {
@@ -171,7 +206,7 @@ internal sealed class SohbetListesi : Panel, ITemaUyumlu
     /// <summary>Klavyeyle de kullanılabilsin: Enter açar, Delete siler, F2 yeniden adlandırır.</summary>
     private void Liste_KeyDown(object? sender, KeyEventArgs e)
     {
-        if (_liste.SelectedItem is not SohbetOzeti ozet) return;
+        if (_liste.SelectedItem is not AramaSonucu ozet) return;
         var olay = e.KeyCode switch
         {
             Keys.Enter => AcIstendi,
@@ -184,6 +219,23 @@ internal sealed class SohbetListesi : Panel, ITemaUyumlu
         olay.Invoke(this, ozet.Id);
     }
 
+    /// <summary>Arama kutusunda Enter ilk sonucu açar, aşağı ok listeye geçer (klavyeyle seçim için).</summary>
+    private void Arama_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_liste.Items.Count == 0) return;
+        if (e.KeyCode == Keys.Enter)
+        {
+            e.SuppressKeyPress = true; // "ding" sesini engeller
+            AcIstendi?.Invoke(this, ((AramaSonucu)_liste.Items[0]).Id);
+        }
+        else if (e.KeyCode == Keys.Down)
+        {
+            e.Handled = true;
+            _liste.Focus();
+            _liste.SelectedIndex = 0;
+        }
+    }
+
     private void UzerindeAyarla(int indeks)
     {
         if (_uzerindeIndeks == indeks) return;
@@ -191,11 +243,14 @@ internal sealed class SohbetListesi : Panel, ITemaUyumlu
         _liste.Invalidate();
     }
 
-    /// <summary>Her satır: üstte başlık (sığmazsa "…"), altta küçük gri göreli tarih.</summary>
+    /// <summary>
+    /// Her satır: üstte başlık (sığmazsa "…"), altta küçük gri göreli tarih. Arama mesajlarda bir şey
+    /// bulduysa alt satırda tarih yerine bulunan yerin alıntısı gösterilir (satır yüksekliği değişmez).
+    /// </summary>
     private void OgeCiz(object? sender, DrawItemEventArgs e)
     {
         if (e.Index < 0 || e.Index >= _liste.Items.Count) return;
-        var ozet = (SohbetOzeti)_liste.Items[e.Index];
+        var ozet = (AramaSonucu)_liste.Items[e.Index];
         var g = e.Graphics;
 
         var zemin = ozet.Id == _seciliId ? Tema.SeciliOge
@@ -215,8 +270,9 @@ internal sealed class SohbetListesi : Panel, ITemaUyumlu
         var tarihAlani = new Rectangle(baslikAlani.X, kutu.Y + kutu.Height / 2 + Tema.Px(this, 1), baslikAlani.Width, kutu.Height / 2 - Tema.Px(this, 3));
         TextRenderer.DrawText(g, ozet.Baslik, ozet.Id == _seciliId ? Tema.Kalin : Tema.Kucuk, baslikAlani, Tema.Yazi,
             TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-        TextRenderer.DrawText(g, $"{GoreceTarih.Bicimle(ozet.GuncellemeZamani)} · {ozet.MesajSayisi} mesaj", Tema.CokKucuk,
-            tarihAlani, Tema.Soluk, TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.Top);
+        var altSatir = ozet.Eslesme ?? $"{GoreceTarih.Bicimle(ozet.GuncellemeZamani)} · {ozet.MesajSayisi} mesaj";
+        TextRenderer.DrawText(g, altSatir, ozet.Eslesme is null ? Tema.CokKucuk : Tema.KucukEgik,
+            tarihAlani, Tema.Soluk, TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.Top | TextFormatFlags.NoPrefix);
     }
 
     protected override void Dispose(bool disposing)

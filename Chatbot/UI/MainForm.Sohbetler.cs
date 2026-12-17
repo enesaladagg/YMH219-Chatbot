@@ -205,16 +205,27 @@ public sealed partial class MainForm
         SohbetListesiniYenile();
     }
 
+    /// <summary>
+    /// Sol paneldeki listeyi diskten yeniden doldurur. Arama kutusunda bir şey yazılıysa yalnızca ona uyan
+    /// sohbetler gösterilir; böylece kayıt, yeniden adlandırma ve silmeden sonra da arama korunur.
+    /// </summary>
     private void SohbetListesiniYenile()
     {
         try
         {
-            _liste.Doldur(_oturum.Listele());
+            _liste.Doldur(_oturum.Ara(_liste.AramaMetni));
         }
         catch (Exception hata) when (hata is IOException or UnauthorizedAccessException)
         {
             // Klasör okunamıyorsa liste boş kalır; sohbet etmeye engel değil.
         }
+    }
+
+    /// <summary>Ctrl+F: sol panel kapalıysa açılır ve arama kutusuna geçilir.</summary>
+    private void AramayaGec()
+    {
+        _liste.Visible = true;
+        _liste.AramayaOdaklan();
     }
 
     /// <summary>Dosya adında kullanılamayan karakterleri "_" yapar: "C# nedir?" → "C# nedir_".</summary>

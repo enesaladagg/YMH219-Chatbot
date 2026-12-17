@@ -24,6 +24,7 @@ internal sealed class GirdiAlani : Panel, ITemaUyumlu
         "Ctrl+N: yeni sohbet\n" +
         "Ctrl+L: sohbeti temizle\n" +
         "Ctrl+T: açık/koyu tema\n" +
+        "Ctrl+F: sohbetlerde ara\n" +
         "/yardim: komut listesi";
 
     public GirdiAlani()
