@@ -169,7 +169,7 @@ public sealed partial class MainForm
         {
             Title = markdown ? "Markdown olarak dışa aktar" : "JSON olarak dışa aktar",
             Filter = markdown ? "Markdown dosyası (*.md)|*.md" : "JSON dosyası (*.json)|*.json",
-            FileName = $"sohbet_{GuvenliDosyaAdi(sohbet.Baslik)}{(markdown ? ".md" : ".json")}"
+            FileName = $"sohbet_{SohbetAktarici.GuvenliDosyaAdi(sohbet.Baslik)}{(markdown ? ".md" : ".json")}"
         };
         if (pencere.ShowDialog(this) != DialogResult.OK) return;
 
@@ -232,13 +232,5 @@ public sealed partial class MainForm
     {
         _liste.Acik = true;
         _liste.AramayaOdaklan();
-    }
-
-    /// <summary>Dosya adında kullanılamayan karakterleri "_" yapar: "C# nedir?" → "C# nedir_".</summary>
-    private static string GuvenliDosyaAdi(string baslik)
-    {
-        var gecersiz = Path.GetInvalidFileNameChars();
-        var ad = new string(baslik.Select(c => gecersiz.Contains(c) ? '_' : c).ToArray()).Trim();
-        return ad.Length == 0 ? "sohbet" : ad[..Math.Min(ad.Length, 60)];
     }
 }

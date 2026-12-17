@@ -5,8 +5,8 @@ using Chatbot.UI.Animasyonlar;
 namespace Chatbot.UI.Controls;
 
 /// <summary>
-/// Alttaki mesaj yazma alanı: yuvarlak çerçeveli metin kutusu, Gönder/Durdur butonu ve altında küçük
-/// bir durum satırı (model · rol · bağlam). Enter gönderir, Shift+Enter yeni satır ekler.
+/// Alttaki mesaj yazma alanı: yuvarlak çerçeveli kutu ("composer"), kutunun içinde sağ altta Gönder/Durdur butonu
+/// ve altında küçük bir durum satırı (model · rol · bağlam). Uzun metinde durum satırında karakter sayısı görünür. Enter gönderir, Shift+Enter yeni satır ekler.
 /// Yanıt beklenirken buton "Durdur"a dönüşür.
 /// </summary>
 internal sealed class GirdiAlani : Panel, ITemaUyumlu
@@ -14,6 +14,8 @@ internal sealed class GirdiAlani : Panel, ITemaUyumlu
     private readonly Panel _cerceve = new() { Dock = DockStyle.Fill };
     private readonly GonderButonu _buton = new();
     private readonly Label _durum = new() { Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Label _sayac = new() { Dock = DockStyle.Right, AutoSize = true, TextAlign = ContentAlignment.MiddleRight, Visible = false };
+    private readonly Panel _butonSutunu = new() { Dock = DockStyle.Right };
     private readonly Label _yardim = new() { Text = "Kısayollar (?)", Dock = DockStyle.Right, AutoSize = true, TextAlign = ContentAlignment.MiddleRight, Cursor = Cursors.Help };
     private readonly ToolTip _ipucu = new() { AutoPopDelay = 20000, InitialDelay = 200 };
     private readonly AnimasyonluDeger _odak;
@@ -41,7 +43,7 @@ internal sealed class GirdiAlani : Panel, ITemaUyumlu
         Tema.Rol(this, TemaRolu.Yuzey);
 
         // Kenarlıksız TextBox'ı yuvarlak köşeli, çizgili bir çerçevenin içine koyuyoruz.
-        _cerceve.Padding = new Padding(Tema.Px(this, Tema.Bosluk.M), Tema.Px(this, 10), Tema.Px(this, 6), Tema.Px(this, 10));
+        _cerceve.Padding = new Padding(Tema.Px(this, Tema.Bosluk.M + 2), Tema.Px(this, 10), Tema.Px(this, 8), Tema.Px(this, 8));
         _cerceve.Paint += (_, e) => CerceveCiz(e.Graphics);
         _cerceve.Resize += (_, _) => _cerceve.Invalidate();
         _cerceve.Click += (_, _) => Kutu.Focus();
@@ -56,28 +58,28 @@ internal sealed class GirdiAlani : Panel, ITemaUyumlu
         Kutu.PlaceholderText = "Mesajınızı yazın… (/yardim ile komutlar)";
         _cerceve.Controls.Add(Kutu);
 
-        // Buton sağ sütunun altına yaslanır; çok satırlı yazarken de kutunun alt kenarıyla hizalı kalır.
+        // Buton kutunun içinde, sağ alt köşededir; çok satırlı yazarken de kutunun alt kenarıyla hizalı kalır.
         _buton.Dock = DockStyle.Bottom;
-        _buton.Height = Tema.Px(this, 40);
+        _buton.Height = Tema.Px(this, 36);
         _ipucu.SetToolTip(_buton, "Gönder (Enter) · Yanıt yazılırken: durdur (Esc)");
-        var butonSutunu = new Panel { Dock = DockStyle.Right, Width = Tema.Px(this, 116) };
-        butonSutunu.Controls.Add(_buton);
+        _butonSutunu.Width = Tema.Px(this, 112);
+        _butonSutunu.Padding = new Padding(Tema.Px(this, Tema.Bosluk.S), 0, 0, 0);
+        _butonSutunu.Controls.Add(_buton);
+        _cerceve.Controls.Add(_butonSutunu);
 
         _durum.Font = Tema.CokKucuk;
         Tema.Rol(_durum, TemaRolu.SolukYazi);
+        _sayac.Font = Tema.CokKucuk;
+        Tema.Rol(_sayac, TemaRolu.SolukYazi);
         _yardim.Font = Tema.CokKucuk;
         Tema.Rol(_yardim, TemaRolu.SolukYazi);
         _ipucu.SetToolTip(_yardim, KisayolMetni);
         var durumSatiri = new Panel { Dock = DockStyle.Bottom, Height = Tema.Px(this, 22) };
         durumSatiri.Controls.Add(_durum);
         durumSatiri.Controls.Add(_yardim);
+        durumSatiri.Controls.Add(_sayac);
 
-        var ust = new Panel { Dock = DockStyle.Fill };
-        ust.Controls.Add(_cerceve);
-        ust.Controls.Add(new Panel { Dock = DockStyle.Right, Width = Tema.Px(this, Tema.Bosluk.M) });
-        ust.Controls.Add(butonSutunu);
-
-        Controls.Add(ust);
+        Controls.Add(_cerceve);
         Controls.Add(durumSatiri);
 
         _buton.Click += (_, _) => (_bekliyor ? DurdurIstendi : GonderIstendi)?.Invoke(this, EventArgs.Empty);
@@ -85,6 +87,7 @@ internal sealed class GirdiAlani : Panel, ITemaUyumlu
         {
             ButonuGuncelle();
             KaydirmaCubugunuGuncelle();
+            SayaciGuncelle();
         };
         Kutu.Resize += (_, _) => KaydirmaCubugunuGuncelle();
         Kutu.HandleCreated += (_, _) => KaydirmaCubugunuGuncelle();
@@ -143,10 +146,25 @@ internal sealed class GirdiAlani : Panel, ITemaUyumlu
     public void TemaUygula()
     {
         _cerceve.BackColor = Tema.Yuzey;
+        _butonSutunu.BackColor = Tema.GirdiZemin;
         Kutu.BackColor = Tema.GirdiZemin;
         Kutu.ForeColor = Tema.Yazi;
         _cerceve.Invalidate();
     }
+
+    /// <summary>Bu uzunluktan sonra durum satırında karakter sayısı gösterilir.</summary>
+    public const int SayacEsigi = 200;
+
+    /// <summary>Uzun metinde "1.234 karakter" yazar; kısa metinde gizlenir (kalabalık yapmasın).</summary>
+    private void SayaciGuncelle()
+    {
+        var uzunluk = Kutu.TextLength;
+        _sayac.Visible = uzunluk >= SayacEsigi;
+        if (_sayac.Visible) _sayac.Text = $"{uzunluk.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} karakter  ·  ";
+    }
+
+    /// <summary>Karakter sayacı görünüyor mu ve ne yazıyor? (testler için)</summary>
+    internal string? SayacMetni => _sayac.Visible ? _sayac.Text : null;
 
     private void ButonuGuncelle() => _buton.Enabled = _bekliyor || !string.IsNullOrWhiteSpace(Kutu.Text);
 

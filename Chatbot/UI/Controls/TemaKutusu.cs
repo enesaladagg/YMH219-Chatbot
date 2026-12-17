@@ -30,6 +30,12 @@ internal sealed class TemaKutusu : ComboBox
     /// </summary>
     public Func<object, string?>? Aciklama { get; set; }
 
+    /// <summary>
+    /// İsteğe bağlı: öğenin sağında küçük, yuvarlak bir rozet içinde gösterilecek kısa bilgi (ör. model için "3.1B").
+    /// Hem açılır listede hem de kutunun kendisinde çizilir.
+    /// </summary>
+    public Func<object, string?>? Rozet { get; set; }
+
     protected override void OnDrawItem(DrawItemEventArgs e)
     {
         if (e.Index < 0 || e.Index >= Items.Count || Items[e.Index] is not { } item) return;
@@ -40,6 +46,7 @@ internal sealed class TemaKutusu : ComboBox
         var yazi = vurgulu ? Tema.VurguYazi : Enabled ? ForeColor : Tema.Soluk;
         var bicim = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         var alan = Rectangle.Inflate(e.Bounds, -Tema.Px(this, 3), 0);
+        if (Rozet?.Invoke(item) is { Length: > 0 } rozet) alan.Width -= RozetCiz(e.Graphics, rozet, alan, vurgulu) + Tema.Px(this, 6);
         var aciklama = (e.State & DrawItemState.ComboBoxEdit) == 0 ? Aciklama?.Invoke(item) : null;
         if (aciklama is null)
         {
@@ -52,6 +59,22 @@ internal sealed class TemaKutusu : ComboBox
         TextRenderer.DrawText(e.Graphics, aciklama, Font, alan with { Width = solGenislik }, yazi, bicim);
         TextRenderer.DrawText(e.Graphics, GetItemText(item), Font,
             alan with { X = alan.X + solGenislik, Width = alan.Width - solGenislik }, vurgulu ? Tema.VurguYazi : Tema.Soluk, bicim);
+    }
+
+    /// <summary>Rozeti satırın sağ kenarına çizer ve kapladığı genişliği döndürür.</summary>
+    private int RozetCiz(Graphics g, string rozet, Rectangle satir, bool vurgulu)
+    {
+        var yazi = TextRenderer.MeasureText(g, rozet, Tema.CokKucuk, Size.Empty, TextFormatFlags.NoPadding);
+        var genislik = yazi.Width + Tema.Px(this, 12);
+        var yukseklik = Math.Min(satir.Height - 2, yazi.Height + Tema.Px(this, 4));
+        var alan = new RectangleF(satir.Right - genislik, satir.Y + (satir.Height - yukseklik) / 2f, genislik, yukseklik);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using (var yol = Tema.Yuvarlak(alan, yukseklik / 2f))
+        using (var firca = new SolidBrush(vurgulu ? Animasyonlar.Yumusatma.Saydamlastir(Color.White, 0.25) : Tema.VurguZemin))
+            g.FillPath(firca, yol);
+        TextRenderer.DrawText(g, rozet, Tema.CokKucuk, Rectangle.Round(alan), vurgulu ? Tema.VurguYazi : Tema.Vurgu,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        return genislik;
     }
 
     protected override void WndProc(ref Message m)

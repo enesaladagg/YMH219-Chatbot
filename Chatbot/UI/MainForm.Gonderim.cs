@@ -83,6 +83,7 @@ public sealed partial class MainForm
             if (IsDisposed) return;
             BaglantiBasarili();
             OtomatikKaydet();
+            YanitSonrasiBaglantiyiGuncelle();
         }
         catch (SohbetHatasi hata) when (hata.Tur == HataTuru.Iptal)
         {

@@ -43,6 +43,11 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
     private bool _kodKartlari;
     private int? _seciliKodSirasi;
     private readonly GirisAnimasyonu _giris;
+    private int _istatistikX;
+    private int _istatistikY;
+    // Ölçüm yazısı saat ve bağlantıların yanına sığmıyorsa onların altındaki ayrı satıra yazılır.
+    private bool _istatistikAltta;
+    private bool _istatistikGorunur;
 
     /// <summary>Balonun gösterdiği geçmiş mesajı; hata balonlarında ve canlı (akan) balonda null'dır.</summary>
     public Mesaj? Mesaj { get; }
@@ -288,11 +293,23 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
         _ => Tema.Yazi
     };
 
+    /// <summary>Asistan balonunun solunda logolu simge için ayrılan genişlik; diğer balonlarda 0.</summary>
+    private int AvatarPayi => Tur == BalonTuru.Asistan ? UygulamaLogosu.AvatarPayi(this) : 0;
+
     private int YatayBosluk => Tema.Px(this, 14);
     private int DikeyBosluk => Tema.Px(this, 10);
     private int ParcaAraligi => Tema.Px(this, 8);
     private int BaslikYuksekligi => _baslik is null ? 0 : TextRenderer.MeasureText(_baslik, Tema.Kalin).Height + Tema.Px(this, 4);
     private int NotYuksekligi => Mesaj?.Kesildi == true ? TextRenderer.MeasureText(DurdurulduNotu, Tema.KucukEgik).Height + Tema.Px(this, 2) : 0;
+
+    /// <summary>
+    /// Yanıtın ölçümleri: "qwen2.5:3b · 142 token · 38 token/sn · 3,7 sn". Yalnızca ölçümü olan asistan mesajlarında;
+    /// bağlantılarla birlikte (fare üzerindeyken veya son yanıtta) görünür.
+    /// </summary>
+    internal string? IstatistikMetni => Tur == BalonTuru.Asistan ? Mesaj?.Istatistik?.Ozet() : null;
+
+    /// <summary>Ölçüm satırı şu an görünüyor mu? (testler için)</summary>
+    internal bool IstatistikGorunuyor => _istatistikGorunur && IstatistikMetni is not null;
 
     /// <summary>Saat yalnızca geçmişteki mesajlarda gösterilir (hata ve canlı balonda yok).</summary>
     private string? SaatMetni => Mesaj?.Zaman.ToString("HH:mm");
@@ -304,7 +321,7 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
         if (enFazlaGenislik == _sonEnFazlaGenislik) return;
         _sonEnFazlaGenislik = enFazlaGenislik;
 
-        var icEnFazla = Math.Max(Tema.Px(this, 40), enFazlaGenislik - 2 * YatayBosluk);
+        var icEnFazla = Math.Max(Tema.Px(this, 40), enFazlaGenislik - AvatarPayi - 2 * YatayBosluk);
 
         // 1) Parçaların doğal genişliğini ölç: kısa mesajlarda balon dar kalsın.
         var dogal = 0;
@@ -352,9 +369,12 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
         _balonYuksekligi = icYukseklik + BaslikYuksekligi + NotYuksekligi + 2 * DikeyBosluk;
 
         // Alt satır (saat + bağlantılar) balondan geniş olabilir; kontrol ikisini de kapsar.
-        var altGenislik = AltSatirGenisligi();
-        Size = new Size(Math.Min(Math.Max(_balonGenisligi, altGenislik), Math.Max(_balonGenisligi, enFazlaGenislik)),
-                        _balonYuksekligi + AltSatirYuksekligi);
+        var kaplanan = AvatarPayi + _balonGenisligi;
+        var sinir = Math.Max(kaplanan, enFazlaGenislik);
+        _istatistikAltta = IstatistikMetni is not null && AltSatirGenisligi(istatistikDahil: true) > sinir;
+        var altGenislik = AltSatirGenisligi(istatistikDahil: !_istatistikAltta);
+        Size = new Size(Math.Min(Math.Max(kaplanan, altGenislik), sinir),
+                        _balonYuksekligi + AltSatirYuksekligi * (_istatistikAltta ? 2 : 1));
 
         // 3) Boyut belli olunca (sağa yaslı balonda X buna bağlı) parçaları alt alta yerleştir.
         var y = DikeyBosluk + BaslikYuksekligi;
@@ -367,15 +387,17 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
     }
 
     /// <summary>Kullanıcı balonu sağa yaslı olduğu için balon kontrolün sağ kenarına çizilir.</summary>
-    private int BalonX => Hiza == OgeHizasi.Sag ? Width - _balonGenisligi : 0;
+    private int BalonX => Hiza == OgeHizasi.Sag ? Width - _balonGenisligi : AvatarPayi;
 
     private int SaatGenisligi => SaatMetni is null ? 0 : TextRenderer.MeasureText(SaatMetni, Tema.CokKucuk, Size.Empty, TextFormatFlags.NoPadding).Width;
 
-    private int AltSatirGenisligi()
+    private int AltSatirGenisligi(bool istatistikDahil)
     {
-        var genislik = SaatGenisligi + Tema.Px(this, 4);
+        var genislik = AvatarPayi + SaatGenisligi + Tema.Px(this, 4);
         foreach (var baglanti in new[] { _kopyala, _yenidenUret })
             if (baglanti is not null) genislik += baglanti.PreferredWidth + Tema.Px(this, 6);
+        if (istatistikDahil && IstatistikMetni is { } olcum)
+            genislik += Tema.Px(this, 6) + TextRenderer.MeasureText(olcum, Tema.CokKucuk, Size.Empty, TextFormatFlags.NoPadding).Width;
         return genislik;
     }
 
@@ -389,6 +411,9 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
             baglanti.Location = new Point(x, y);
             x += baglanti.PreferredWidth + Tema.Px(this, 6);
         }
+        (_istatistikX, _istatistikY) = _istatistikAltta
+            ? (BalonX + Tema.Px(this, 4), _balonYuksekligi + AltSatirYuksekligi + Tema.Px(this, 1))
+            : (x, _balonYuksekligi + Tema.Px(this, 3));
     }
 
     private LinkLabel BaglantiOlustur(string metin)
@@ -424,6 +449,11 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
         var goster = !animasyonSuruyor && (_uzerinde || _sonYanit);
         if (_kopyala is not null) _kopyala.Visible = goster;
         if (_yenidenUret is not null) _yenidenUret.Visible = goster && _sonYanit;
+        if (_istatistikGorunur != goster)
+        {
+            _istatistikGorunur = goster;
+            Invalidate();
+        }
     }
 
     private void UzerindeAyarla(bool uzerinde)
@@ -481,5 +511,15 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
             TextRenderer.DrawText(g, saat, Tema.CokKucuk, new Point(x, _balonYuksekligi + Tema.Px(this, 3)),
                 Tema.Soluk, TextFormatFlags.NoPadding);
         }
+
+        if (IstatistikGorunuyor)
+        {
+            TextRenderer.DrawText(g, IstatistikMetni, Tema.CokKucuk,
+                new Rectangle(_istatistikX, _istatistikY, Math.Max(0, Width - _istatistikX), AltSatirYuksekligi),
+                Tema.Soluk, TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+        }
+
+        // Asistan balonunun solunda logolu küçük simge: yanıtın modelden geldiğini görsel olarak ayırır.
+        if (AvatarPayi > 0) UygulamaLogosu.AvatarCiz(g, this);
     }
 }

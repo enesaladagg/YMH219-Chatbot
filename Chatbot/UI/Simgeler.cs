@@ -35,4 +35,20 @@ internal static class Simgeler
     public const string Ceviri = "\uE8C1";
     public const string HesapMakinesi = "\uE8EF";
     public const string Ev = "\uE80F";
+    public const string Baglanti = "\uE701";      // Wi-Fi / bağlantı
+    public const string Bilgisayar = "\uE7F4";    // monitör
+    public const string Bulut = "\uE753";
+    public const string Model = "\uE950";         // işlemci
+    public const string Gorunum = "\uE790";       // renk paleti
+    public const string Kisi = "\uE77B";
+    public const string Kilit = "\uE72E";
+    public const string Klasor = "\uE838";
+    public const string Gunes = "\uE706";
+    public const string Ay = "\uE708";
+    public const string Asagi = "\uE70D";
+    public const string Kalkan = "\uEA18";
+    public const string Hiz = "\uEC4A";            // şimşek
+    public const string Baglanti2 = "\uE71B";      // zincir (bağlantı/link)
+    public const string Klavye = "\uE765";
+    public const string Yildiz = "\uE734";
 }

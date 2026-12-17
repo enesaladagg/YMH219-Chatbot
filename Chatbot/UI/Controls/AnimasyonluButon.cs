@@ -111,6 +111,10 @@ internal class AnimasyonluButon : Button, ITemaUyumlu
         }
     }
 
+    /// <summary>true ise ikincil buton yazısı kırmızı olur (ör. "Tüm sohbetleri sil"); geri alınamayan işleri ayırt eder.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Tehlikeli { get; set; }
+
     /// <summary>Köşe yarıçapı (96 DPI'da). Simge butonları her zaman yuvarlaktır.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int KoseYaricapi { get; set; } = Tema.Yaricap.Orta;
@@ -220,7 +224,7 @@ internal class AnimasyonluButon : Button, ITemaUyumlu
         return _tur switch
         {
             ButonTuru.Birincil => Tema.VurguYazi,
-            ButonTuru.Ikincil => Tema.Yazi,
+            ButonTuru.Ikincil => Tehlikeli ? Tema.Tehlike : Tema.Yazi,
             // Simge butonu durgunken soluk, üzerine gelince tam renk.
             _ => Yumusatma.RenkAra(Tema.Soluk, Tema.Yazi, _uzerinde.Deger)
         };

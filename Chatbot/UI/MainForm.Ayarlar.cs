@@ -37,6 +37,8 @@ public sealed partial class MainForm
     /// <summary>Ayarlar değişince sağlayıcıyı yeniden kurar; eskisini kapatır (Dispose).</summary>
     private void SaglayiciyiYenile()
     {
+        _sonBaglantiBilgisi = null;
+        _modelRozetleri.Clear();
         var eski = _saglayici;
         _saglayici = SaglayiciOlustur();
         _servis.Saglayici = _saglayici;
@@ -50,8 +52,15 @@ public sealed partial class MainForm
     private string BulutSunucusu =>
         Uri.TryCreate(_ayarlar.BulutAdresi, UriKind.Absolute, out var uri) ? uri.Host : _ayarlar.BulutAdresi;
 
-    /// <summary>Bağlantı göstergesinin yazısı: "Ollama bağlı" veya "Bulut API bağlı (api.groq.com)".</summary>
-    private string BaglantiMetni(string durum) => Bulut ? $"Bulut API {durum} ({BulutSunucusu})" : $"Ollama {durum}";
+    /// <summary>
+    /// Bağlantı hapının yazısı. Bağlıyken yanıtların nereden geldiğini söyler: "Ollama · bu bilgisayarda" veya
+    /// "Bulut · api.groq.com". <paramref name="ek"/> verilirse sona eklenir ("Ollama · model yok").
+    /// </summary>
+    private string BaglantiMetni(string? ek = null)
+    {
+        var nerede = Bulut ? BulutSunucusu : BaglantiDenetleyici.YerelAdresMi(_ayarlar.OllamaAdresi) ? "bu bilgisayarda" : "ağda";
+        return $"{(Bulut ? "Bulut" : "Ollama")} · {ek ?? nerede}";
+    }
 
     private void BosAciklamayiGuncelle()
     {
@@ -63,7 +72,7 @@ public sealed partial class MainForm
 
     private void BaglantiBasarili()
     {
-        _durum.Ayarla(BaglantiDurumu.Bagli, BaglantiMetni("bağlı"));
+        _durum.Ayarla(BaglantiDurumu.Bagli, BaglantiMetni());
         _sonBaglantiHatasi = null;
     }
 
@@ -74,7 +83,7 @@ public sealed partial class MainForm
         {
             HataTuru.YetkisizAnahtar => (BaglantiDurumu.Uyari, "API anahtarı gerekli"),
             HataTuru.BaglantiYok or HataTuru.ZamanAsimi => (BaglantiDurumu.Yok, Bulut ? "Bulut API'ye ulaşılamadı" : "Ollama'ya ulaşılamadı"),
-            _ => (BaglantiDurumu.Yok, BaglantiMetni("hatası"))
+            _ => (BaglantiDurumu.Yok, BaglantiMetni("hata"))
         };
         _durum.Ayarla(durum, metin);
         _ipucu.SetToolTip(_durum, $"{hata.Message}\n{hata.Ipucu}");
@@ -109,7 +118,7 @@ public sealed partial class MainForm
 
             if (modeller.Count == 0)
             {
-                _durum.Ayarla(BaglantiDurumu.Uyari, BaglantiMetni("bağlı, model yok"));
+                _durum.Ayarla(BaglantiDurumu.Uyari, BaglantiMetni("model yok"));
                 _ipucu.SetToolTip(_durum, Bulut
                     ? "Servis hiç model döndürmedi; adresi Ayarlar'dan kontrol edin."
                     : $"Model indirmek için terminalde 'ollama pull {TercihEdilenModel}' çalıştırın, sonra yenileyin.");
@@ -117,7 +126,9 @@ public sealed partial class MainForm
             else
             {
                 BaglantiBasarili();
-                _ipucu.SetToolTip(_durum, $"{saglayici.Ad}: {modeller.Count} model bulundu.");
+                _ipucu.SetToolTip(_durum, $"{saglayici.Ad}: {modeller.Count} model bulundu. Ayrıntılar için tıklayın.");
+                // Sürüm, model ayrıntısı ve GPU bilgisi arka planda alınır (ipucu, kart ve model rozetleri için).
+                Calistir(BaglantiBilgisiniTazeleAsync);
             }
         }
         catch (Exception hata)
@@ -261,13 +272,19 @@ public sealed partial class MainForm
     /// <summary>
     /// Ayarlar penceresini açar. Tamam'a basılırsa yeni ayarlar kaydedilir ve uygulanır.
     /// Pencerede API anahtarı kaydedilmiş/silinmiş olabileceği için sağlayıcı her durumda yeniden kurulur.
+    /// Tema pencere açıkken önizlenir (<see cref="TemayiUygula"/>); İptal'de pencere eski temaya döner.
     /// </summary>
-    private void AyarlariAc(bool talimataOdaklan = false)
+    private void AyarlariAc(bool talimataOdaklan = false, AyarBolumu? bolum = null)
     {
         if (_bekliyor) return;
+        // Açık sohbet kaydedilsin ki "Kayıtlı sohbetler" sayısı ve dışa aktarma onu da içersin.
+        OtomatikKaydet();
+        var modeller = _modelKutusu.Items.Cast<string>().ToList();
         Ayarlar? yeni;
-        using (var pencere = new AyarlarFormu(_ayarlar) { TalimataOdaklan = talimataOdaklan })
+        using (var pencere = AyarlarPenceresiOlustur(modeller))
         {
+            pencere.TalimataOdaklan = talimataOdaklan;
+            if (bolum is { } acilacak) pencere.BolumAc(acilacak);
             pencere.ShowDialog(this);
             yeni = pencere.Sonuc;
         }
@@ -278,9 +295,31 @@ public sealed partial class MainForm
         Calistir(ModelleriYukleAsync);
     }
 
-    /// <summary>Yeni ayarları kaydeder ve servis, rol ve temaya yansıtır.</summary>
+    /// <summary>Ayarlar penceresini ana pencereye bağlı olarak (tema önizleme, tüm sohbetleri silme) oluşturur.</summary>
+    internal AyarlarFormu AyarlarPenceresiOlustur(IReadOnlyList<string>? modeller = null) =>
+        new(_ayarlar, modeller ?? _modelKutusu.Items.Cast<string>().ToList(), _klasor)
+        {
+            TemaOnizle = koyu => Calistir(() => TemayiUygula(koyu, kaydet: false)),
+            TumSohbetleriSil = TumSohbetleriSil,
+            OnayIste = OnayIste
+        };
+
+    /// <summary>Kayıtlı bütün sohbetleri siler ve ekranı boş, yeni bir sohbete getirir.</summary>
+    private int TumSohbetleriSil()
+    {
+        var sayi = _oturum.TumunuSil();
+        KodPaneliniKapat(kullanici: false);
+        _sohbet.Temizle();
+        _liste.SeciliId = null;
+        SohbetListesiniYenile();
+        KontrolleriGuncelle();
+        return sayi;
+    }
+
+    /// <summary>Yeni ayarları kaydeder ve servis, rol, model ve temaya yansıtır.</summary>
     internal void AyarlariUygula(Ayarlar yeni)
     {
+        var eskiModel = _ayarlar.SonModel;
         _ayarlar = yeni;
         AyarlariKaydet();
         _servis.Sicaklik = _ayarlar.Sicaklik;
@@ -291,21 +330,51 @@ public sealed partial class MainForm
         PersonaKutusunuDoldur(secili);
         if (_personaKutusu.SelectedItem is Persona persona) PersonaUygula(persona, kullaniciSecti: false, talimatiDegistir: true);
 
-        if (Tema.Koyu != _ayarlar.KoyuTema) TemayiDegistir(_ayarlar.KoyuTema);
+        // Varsayılan model değiştirildiyse hemen seçilir.
+        if (_ayarlar.SonModel != eskiModel && _modelKutusu.Items.Contains(_ayarlar.SonModel))
+            _modelKutusu.SelectedItem = _ayarlar.SonModel;
+
+        TemayiUygula(_ayarlar.KoyuMu(SistemTemasi.KoyuMu()));
         KodPaneliAyariniUygula();
         KontrolleriGuncelle();
     }
 
-    /// <summary>Açık/koyu tema arasında geçer, tercihi kaydeder ve tüm kontrolleri yeniden boyar.</summary>
+    /// <summary>Ctrl+T ve /tema: açık/koyu arasında geçer; seçim artık "Sistem" değil, açıkça seçilen temadır.</summary>
     internal void TemayiDegistir(bool koyu)
     {
-        Tema.Koyu = koyu;
-        _ayarlar.KoyuTema = koyu;
+        _ayarlar.TemaModu = koyu ? TemaModu.Koyu : TemaModu.Acik;
+        TemayiUygula(koyu);
         AyarlariKaydet();
+    }
+
+    /// <summary>
+    /// Temayı uygular: tüm kontrolleri yeniden boyar ve başlık çubuğunu ayarlar. <paramref name="kaydet"/> false ise
+    /// (Ayarlar penceresindeki önizleme) tercih dosyaya yazılmaz.
+    /// </summary>
+    internal void TemayiUygula(bool koyu, bool kaydet = true)
+    {
+        Tema.Koyu = koyu;
+        if (kaydet && _ayarlar.KoyuTema != koyu)
+        {
+            _ayarlar.KoyuTema = koyu;
+            AyarlariKaydet();
+        }
         SuspendLayout();
         Tema.AgacaUygula(this);
         ResumeLayout(true);
         Tema.BaslikCubugunuAyarla(this);
         Refresh();
+    }
+
+    /// <summary>Windows ayarı değişti (ör. koyu moda geçildi); "Sistem" teması seçiliyse uygulama da değişir.</summary>
+    private void SistemAyariDegisti(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category != Microsoft.Win32.UserPreferenceCategory.General) return;
+        UiDe(() =>
+        {
+            if (_ayarlar.TemaModu != TemaModu.Sistem) return;
+            var koyu = SistemTemasi.KoyuMu();
+            if (koyu != Tema.Koyu) Calistir(() => TemayiUygula(koyu));
+        });
     }
 }

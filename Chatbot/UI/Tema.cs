@@ -51,6 +51,11 @@ internal static class Tema
     public static Color VurguSoluk => Sec(0x34407A, 0xB4C0F9);
     public static Color VurguSolukYazi => Sec(0x8C9BD9, 0xFFFFFF);
     public static Color VurguYazi => Sec(0xFFFFFF, 0xFFFFFF);
+    /// <summary>Seçili kartın / menü öğesinin hafif vurgulu zemini.</summary>
+    public static Color VurguZemin => Sec(0x232B4A, 0xEDF1FF);
+
+    // Açma/kapama anahtarı (bkz. Controls.GecisAnahtari): kapalıyken izin rengi; açıkken Vurgu kullanılır.
+    public static Color AnahtarKapali => Sec(0x434A5E, 0xC3C9D6);
 
     // Asistan balonu
     public static Color AsistanBalon => Sec(0x232837, 0xFFFFFF);

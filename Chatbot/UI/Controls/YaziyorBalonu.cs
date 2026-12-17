@@ -43,7 +43,8 @@ internal sealed class YaziyorBalonu : Control, ISohbetOgesi, ITemaUyumlu
         // Boyut metne bağlı ve sabittir; en büyük genişlik burada önemsizdir.
         var yazi = TextRenderer.MeasureText(Metin, Tema.Govde, Size.Empty, TextFormatFlags.NoPadding);
         var noktalar = NoktaSayisi * NoktaCapi + (NoktaSayisi - 1) * NoktaAraligi;
-        Size = new Size(Tema.Px(this, 14) * 2 + yazi.Width + Tema.Px(this, Tema.Bosluk.S) + noktalar,
+        // Solda asistan balonlarındaki gibi logolu simge için yer ayrılır; yanıt gelince balon aynı hizada belirir.
+        Size = new Size(UygulamaLogosu.AvatarPayi(this) + Tema.Px(this, 14) * 2 + yazi.Width + Tema.Px(this, Tema.Bosluk.S) + noktalar,
                         Tema.Px(this, 10) * 2 + yazi.Height);
     }
 
@@ -86,7 +87,9 @@ internal sealed class YaziyorBalonu : Control, ISohbetOgesi, ITemaUyumlu
         g.Clear(BackColor);
         g.SmoothingMode = SmoothingMode.AntiAlias;
 
-        using (var yol = Tema.Yuvarlak(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Tema.Px(this, Tema.Yaricap.Buyuk)))
+        var pay = UygulamaLogosu.AvatarPayi(this);
+        UygulamaLogosu.AvatarCiz(g, this);
+        using (var yol = Tema.Yuvarlak(new RectangleF(pay + 0.5f, 0.5f, Width - pay - 1.5f, Height - 1.5f), Tema.Px(this, Tema.Yaricap.Buyuk)))
         using (var firca = new SolidBrush(Tema.AsistanBalon))
         using (var kalem = new Pen(Tema.AsistanKenar))
         {
@@ -94,7 +97,7 @@ internal sealed class YaziyorBalonu : Control, ISohbetOgesi, ITemaUyumlu
             g.DrawPath(kalem, yol);
         }
 
-        var x = Tema.Px(this, 14);
+        var x = pay + Tema.Px(this, 14);
         var yazi = TextRenderer.MeasureText(Metin, Tema.Govde, Size.Empty, TextFormatFlags.NoPadding);
         TextRenderer.DrawText(g, Metin, Tema.Govde, new Point(x, (Height - yazi.Height) / 2), Tema.Soluk, TextFormatFlags.NoPadding);
 

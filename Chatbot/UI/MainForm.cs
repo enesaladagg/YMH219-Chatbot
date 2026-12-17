@@ -18,6 +18,7 @@ public sealed partial class MainForm : Form, IBildirimAlani
 {
     private const string TercihEdilenModel = "qwen2.5:3b";
 
+    private readonly UygulamaKlasoru _klasor;
     private readonly AyarDeposu _ayarDeposu;
     private readonly ChatServisi _servis;
     private readonly SohbetOturumu _oturum;
@@ -32,6 +33,7 @@ public sealed partial class MainForm : Form, IBildirimAlani
     private readonly GirdiAlani _girdi = new();
     private readonly BaglantiGostergesi _durum = new();
     private readonly Label _baslik = new() { Text = "Sohbet Asistanı", AutoSize = true };
+    private readonly UygulamaLogosu _logo = new();
     private readonly TemaKutusu _personaKutusu = new();
     private readonly TemaKutusu _modelKutusu = new();
     private readonly AnimasyonluButon _panelButonu = new(ButonTuru.Simge, simge: Simgeler.Menu);
@@ -52,9 +54,10 @@ public sealed partial class MainForm : Form, IBildirimAlani
     /// <param name="klasor">Ayarların ve sohbetlerin klasörü; denemelerde geçici bir klasör verilebilir.</param>
     internal MainForm(UygulamaKlasoru klasor)
     {
+        _klasor = klasor;
         _ayarDeposu = new AyarDeposu(klasor);
         _ayarlar = _ayarDeposu.Yukle();
-        Tema.Koyu = _ayarlar.KoyuTema;
+        Tema.Koyu = _ayarlar.KoyuMu(SistemTemasi.KoyuMu());
 
         _saglayici = SaglayiciOlustur();
         var persona = PersonaKatalogu.Bul(_ayarlar.SonPersonaId, _ayarlar.OzelTalimat);
@@ -125,24 +128,17 @@ public sealed partial class MainForm : Form, IBildirimAlani
         Tema.Rol(cubuk, TemaRolu.Yuzey);
 
         _baslik.Font = Tema.Baslik;
-        _baslik.Margin = Padding.Empty;
-        _durum.Margin = new Padding(Px(2), Px(2), 0, 0);
-
-        // Bağlantı durumu başlığın altında durur; dar pencerede butonlara yer kalsın.
-        var baslikGrubu = new FlowLayoutPanel
-        {
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            AutoSize = true,
-            Anchor = AnchorStyles.Left,
-            Margin = new Padding(Px(6), 0, 0, 0)
-        };
-        baslikGrubu.Controls.Add(_baslik);
-        baslikGrubu.Controls.Add(_durum);
+        _baslik.Anchor = AnchorStyles.Left;
+        _baslik.Margin = new Padding(Px(8), 0, Px(12), Px(1));
+        _logo.Anchor = AnchorStyles.Left;
+        _logo.Margin = new Padding(Px(6), 0, 0, 0);
+        _durum.Anchor = AnchorStyles.Left;
+        _durum.Margin = Padding.Empty;
 
         KutuBicimle(_personaKutusu, 170);
         _personaKutusu.Margin = new Padding(Px(12), 0, Px(8), 0);
         KutuBicimle(_modelKutusu, 170);
+        _modelKutusu.Rozet = oge => _modelRozetleri.GetValueOrDefault(oge as string ?? "");
         _modelKutusu.Margin = new Padding(0, 0, Px(6), 0);
 
         _panelButonu.Anchor = AnchorStyles.Left;
@@ -152,12 +148,14 @@ public sealed partial class MainForm : Form, IBildirimAlani
         SimgeIpucu(_temizle, "Bu sohbetin mesajlarını sil", "Ctrl+L");
         SimgeIpucu(_ayarlarButonu, "Ayarlar: sağlayıcı, API anahtarı, sıcaklık, tema", "Ctrl+,");
 
-        // Başlık grubu boş alanı doldurur; diğerleri içerikleri kadar yer kaplar.
-        var dizi = new Control[] { _panelButonu, baslikGrubu, _personaKutusu, _modelKutusu, _yenile, _temizle, _ayarlarButonu };
+        // Sıra: ☰ · logo · başlık · bağlantı hapı · (boşluk) · rol · model · butonlar.
+        // Boşluk sütunu kalan yeri doldurur; diğerleri içerikleri kadar yer kaplar.
+        var bosluk = new Panel { Margin = Padding.Empty, Width = 0 };
+        var dizi = new Control[] { _panelButonu, _logo, _baslik, _durum, bosluk, _personaKutusu, _modelKutusu, _yenile, _temizle, _ayarlarButonu };
         var tablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = dizi.Length, RowCount = 1 };
         for (var i = 0; i < dizi.Length; i++)
         {
-            tablo.ColumnStyles.Add(i == 1 ? new ColumnStyle(SizeType.Percent, 100) : new ColumnStyle(SizeType.AutoSize));
+            tablo.ColumnStyles.Add(dizi[i] == bosluk ? new ColumnStyle(SizeType.Percent, 100) : new ColumnStyle(SizeType.AutoSize));
             if (dizi[i] is AnimasyonluButon buton)
             {
                 buton.Anchor = AnchorStyles.Left;
@@ -203,6 +201,8 @@ public sealed partial class MainForm : Form, IBildirimAlani
         _akisZamanlayici.Tick += AkisZamanlayici_Tick;
 
         Shown += (_, _) => Calistir(ModelleriYukleAsync);
+        // "Sistem" teması seçiliyse Windows'un açık/koyu ayarı değişince uygulama da değişir.
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += SistemAyariDegisti;
         SizeChanged += (_, _) =>
         {
             DarPencereyeUyumla();
@@ -212,6 +212,7 @@ public sealed partial class MainForm : Form, IBildirimAlani
 
         _panelButonu.Click += (_, _) => Calistir(PaneliAcKapat);
         _yenile.Click += (_, _) => Calistir(ModelleriYukleAsync);
+        _durum.Click += (_, _) => Calistir(BaglantiKartiniAc);
         _temizle.Click += (_, _) => Calistir(SohbetiTemizle);
         _ayarlarButonu.Click += (_, _) => Calistir(() => AyarlariAc());
         _modelKutusu.SelectedIndexChanged += (_, _) => Calistir(ModelSecildi);
@@ -317,7 +318,9 @@ public sealed partial class MainForm : Form, IBildirimAlani
     /// </summary>
     private void DarPencereyeUyumla()
     {
-        _baslik.Visible = ClientSize.Width >= Px(900);
+        _baslik.Visible = ClientSize.Width >= Px(980);
+        _logo.Visible = ClientSize.Width >= Px(700);
+        _durum.Kisa = ClientSize.Width < Px(860);
         var kutuGenisligi = Px(ClientSize.Width >= Px(760) ? 170 : 130);
         if (_personaKutusu.Width != kutuGenisligi) _personaKutusu.Width = _modelKutusu.Width = kutuGenisligi;
     }
@@ -432,7 +435,10 @@ public sealed partial class MainForm : Form, IBildirimAlani
             _akisZamanlayici.Dispose();
             _istekIptal?.Dispose();
             _kapanis.Dispose();
+            _acilirKart?.Dispose();
+            _baglantiKarti.Dispose();
             _ipucu.Dispose();
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SistemAyariDegisti;
         }
         base.Dispose(disposing);
     }
