@@ -419,7 +419,9 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
 
     private void BaglantilariGuncelle()
     {
-        var goster = _uzerinde || _sonYanit;
+        // Giriş animasyonu sürerken bağlantılar gizli kalır; yoksa kayan görüntünün üstünde bir an belirirler.
+        var animasyonSuruyor = _giris is not null && _giris.Suruyor;
+        var goster = !animasyonSuruyor && (_uzerinde || _sonYanit);
         if (_kopyala is not null) _kopyala.Visible = goster;
         if (_yenidenUret is not null) _yenidenUret.Visible = goster && _sonYanit;
     }
