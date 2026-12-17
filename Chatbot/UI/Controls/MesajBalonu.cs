@@ -1,6 +1,6 @@
 using System.Drawing.Drawing2D;
-using System.Runtime.InteropServices;
 using Chatbot.Models;
+using Chatbot.Services;
 
 namespace Chatbot.UI.Controls;
 
@@ -13,8 +13,10 @@ internal enum BalonTuru
 }
 
 /// <summary>
-/// Tek bir mesajı yuvarlak köşeli bir balon içinde gösterir. Arka plan elle çizilir,
-/// metin ise seçilebilir olsun diye içteki <see cref="SecilebilirMetin"/> kutusunda durur.
+/// Tek bir mesajı yuvarlak köşeli bir balon içinde gösterir. Arka plan elle çizilir.
+/// Asistan yanıtları <see cref="MarkdownAyristirici"/> ile parçalara ayrılır: her metin parçası
+/// seçilebilir bir <see cref="SecilebilirMetin"/>, her kod bloğu bir <see cref="KodKutusu"/> olur
+/// ve bunlar balonun içinde alt alta dizilir. Kullanıcı ve hata balonları düz metindir.
 /// Balonun altında küçük bir satır vardır: saat ve (asistan mesajlarında) "Kopyala",
 /// son yanıtta ayrıca "Yeniden üret" bağlantıları. Bağlantılar fare balonun üzerindeyken görünür.
 /// </summary>
@@ -23,11 +25,14 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
     private const TextFormatFlags OlcumBicimi =
         TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding;
     private const string DurdurulduNotu = "(yanıt durduruldu)";
+    private const string KopyalaYazisi = "Kopyala";
 
-    private readonly SecilebilirMetin _metin;
+    // Balonun içindeki parça kontrolleri, yukarıdan aşağı sırasıyla (metin kutuları ve kod kutuları).
+    private readonly List<Control> _parcalar = new();
     private readonly string? _baslik;
     private readonly LinkLabel? _kopyala;
     private readonly LinkLabel? _yenidenUret;
+    private string _hamMetin = "";
     private int _sonEnFazlaGenislik = -1;
     private int _balonGenisligi;
     private int _balonYuksekligi;
@@ -54,30 +59,20 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                  | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
 
-        _metin = new SecilebilirMetin
-        {
-            // TextBox satır sonu olarak \r\n bekler; modelden gelen \n'ler dönüştürülür.
-            Text = metin.ReplaceLineEndings("\r\n"),
-            Font = Tema.Govde
-        };
-        Controls.Add(_metin);
-
         // Kopyala/Yeniden üret yalnızca geçmişteki asistan mesajlarında anlamlıdır.
         if (tur == BalonTuru.Asistan && mesaj is not null)
         {
-            _kopyala = BaglantiOlustur("Kopyala");
-            _kopyala.LinkClicked += (_, _) => Kopyala();
+            _kopyala = BaglantiOlustur(KopyalaYazisi);
+            // Balonun tamamı, Markdown işaretleriyle birlikte asıl hâliyle kopyalanır.
+            _kopyala.LinkClicked += (_, _) => PanoYardimcisi.Kopyala(_kopyala, mesaj.Icerik, KopyalaYazisi);
             _yenidenUret = BaglantiOlustur("Yeniden üret");
             _yenidenUret.LinkClicked += (_, _) => YenidenUretIstendi?.Invoke(this, EventArgs.Empty);
         }
 
         // Fare balonun veya içindeki kontrollerin üzerine gelince bağlantılar görünür.
-        foreach (var kontrol in new Control[] { this, _metin })
-        {
-            kontrol.MouseEnter += (_, _) => UzerindeAyarla(true);
-            kontrol.MouseLeave += (_, _) => FareCiktiMiDenetle();
-        }
+        FareyiIzle(this);
 
+        MetniGuncelle(metin);
         TemaUygula();
         BaglantilariGuncelle();
     }
@@ -97,21 +92,89 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
         }
     }
 
-    /// <summary>Canlı (akan) yanıt balonunun metnini değiştirir; boyut bir sonraki yerleşimde yeniden hesaplanır.</summary>
+    /// <summary>Balonun gösterdiği asıl metin (Markdown işaretleriyle birlikte).</summary>
+    public string Metin => _hamMetin;
+
+    /// <summary>Balonun içindeki parça kontrolleri, sırasıyla (testler ve denetim için).</summary>
+    public IReadOnlyList<Control> Parcalar => _parcalar;
+
+    /// <summary>
+    /// Balonun metnini değiştirir; canlı (akan) balonda saniyede 20 kez çağrılabilir. Titreme olmasın
+    /// diye parça kontrolleri baştan kurulmaz: aynı sıradaki parça aynı türdeyse yalnızca yazısı
+    /// güncellenir, yalnızca türü değişen veya yeni gelen parçalar için kontrol oluşturulur.
+    /// Boyut bir sonraki yerleşimde yeniden hesaplanır.
+    /// </summary>
     public void MetniGuncelle(string metin)
     {
-        _metin.Text = metin.ReplaceLineEndings("\r\n");
+        _hamMetin = metin;
         _sonEnFazlaGenislik = -1;
+
+        // Kullanıcının ve hata mesajlarının yazısı olduğu gibi gösterilir.
+        IReadOnlyList<MarkdownParcasi> parcalar = Tur == BalonTuru.Asistan
+            ? MarkdownAyristirici.Ayristir(metin)
+            : new[] { new MetinParcasi(metin) };
+
+        SuspendLayout();
+        for (var i = 0; i < parcalar.Count; i++)
+        {
+            var mevcut = i < _parcalar.Count ? _parcalar[i] : null;
+            switch (parcalar[i], mevcut)
+            {
+                case (MetinParcasi p, SecilebilirMetin kutu):
+                    // TextBox satır sonu olarak \r\n bekler; modelden gelen \n'ler dönüştürülür.
+                    var yeni = p.Metin.ReplaceLineEndings("\r\n");
+                    if (kutu.Text != yeni) kutu.Text = yeni;
+                    break;
+                case (KodParcasi p, KodKutusu kutu):
+                    kutu.Guncelle(p);
+                    break;
+                default:
+                    ParcaDegistir(i, ParcaOlustur(parcalar[i]));
+                    break;
+            }
+        }
+        // Artık olmayan parçaların kontrollerini kaldır.
+        while (_parcalar.Count > parcalar.Count) ParcaDegistir(_parcalar.Count - 1, null);
+        ResumeLayout(false);
     }
 
-    /// <summary>Balonun gösterdiği metin (testler ve kopyalama için).</summary>
-    public string Metin => _metin.Text;
+    private Control ParcaOlustur(MarkdownParcasi parca)
+    {
+        Control kontrol = parca switch
+        {
+            KodParcasi kod => new KodKutusu(kod),
+            MetinParcasi metin => new SecilebilirMetin { Text = metin.Metin.ReplaceLineEndings("\r\n"), Font = Tema.Govde },
+            _ => throw new ArgumentOutOfRangeException(nameof(parca))
+        };
+        FareyiIzle(kontrol);
+        return kontrol;
+    }
+
+    /// <summary>i. sıradaki parça kontrolünü yenisiyle değiştirir (yeni null ise siler).</summary>
+    private void ParcaDegistir(int sira, Control? yeni)
+    {
+        if (sira < _parcalar.Count)
+        {
+            var eski = _parcalar[sira];
+            Controls.Remove(eski);
+            eski.Dispose();
+            if (yeni is null) _parcalar.RemoveAt(sira);
+            else _parcalar[sira] = yeni;
+        }
+        else if (yeni is not null)
+        {
+            _parcalar.Add(yeni);
+        }
+
+        if (yeni is null) return;
+        Controls.Add(yeni);
+        RenkleriUygula(yeni);
+    }
 
     public void TemaUygula()
     {
         BackColor = Tema.SohbetZemin;
-        _metin.BackColor = DolguRengi;
-        _metin.ForeColor = YaziRengi;
+        foreach (var parca in _parcalar) RenkleriUygula(parca);
         foreach (var baglanti in new[] { _kopyala, _yenidenUret })
         {
             if (baglanti is null) continue;
@@ -121,6 +184,17 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
             baglanti.VisitedLinkColor = Tema.Soluk;
         }
         Invalidate();
+    }
+
+    private void RenkleriUygula(Control parca)
+    {
+        if (parca is KodKutusu kod)
+        {
+            kod.TemaUygula();
+            return;
+        }
+        parca.BackColor = DolguRengi;
+        parca.ForeColor = YaziRengi;
     }
 
     private Color DolguRengi => Tur switch
@@ -146,6 +220,7 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
 
     private int YatayBosluk => Tema.Px(this, 14);
     private int DikeyBosluk => Tema.Px(this, 10);
+    private int ParcaAraligi => Tema.Px(this, 8);
     private int BaslikYuksekligi => _baslik is null ? 0 : TextRenderer.MeasureText(_baslik, Tema.Kalin).Height + Tema.Px(this, 4);
     private int NotYuksekligi => Mesaj?.Kesildi == true ? TextRenderer.MeasureText(DurdurulduNotu, Tema.KucukEgik).Height + Tema.Px(this, 2) : 0;
 
@@ -161,8 +236,14 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
 
         var icEnFazla = Math.Max(Tema.Px(this, 40), enFazlaGenislik - 2 * YatayBosluk);
 
-        // 1) Metnin doğal genişliğini ölç: kısa mesajlarda balon dar kalsın.
-        var dogal = TextRenderer.MeasureText(_metin.Text, _metin.Font, new Size(icEnFazla, int.MaxValue), OlcumBicimi).Width;
+        // 1) Parçaların doğal genişliğini ölç: kısa mesajlarda balon dar kalsın.
+        var dogal = 0;
+        foreach (var parca in _parcalar)
+        {
+            dogal = Math.Max(dogal, parca is KodKutusu kod
+                ? kod.DogalGenislik
+                : TextRenderer.MeasureText(parca.Text, parca.Font, new Size(icEnFazla, int.MaxValue), OlcumBicimi).Width);
+        }
         if (_baslik is not null)
             dogal = Math.Max(dogal, TextRenderer.MeasureText(_baslik, Tema.Kalin).Width);
         if (NotYuksekligi > 0)
@@ -170,22 +251,41 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
 
         // Ölçüm farklarına karşı küçük bir güvenlik payı eklenir.
         var genislik = Math.Min(icEnFazla, dogal + Tema.Px(this, 4));
-        _metin.Width = genislik;
 
-        // 2) Yüksekliği tahmin etmek yerine TextBox'a o genişlikte kaç satıra sardığını soruyoruz.
-        var satirYuksekligi = TextRenderer.MeasureText("Ağ", _metin.Font, Size.Empty, TextFormatFlags.NoPadding).Height;
-        var metinYuksekligi = _metin.SatirSayisi * satirYuksekligi + Tema.Px(this, 2);
-        _metin.Height = metinYuksekligi;
+        // 2) Her parçayı bu genişliğe göre boyutla ve yüksekliklerini topla.
+        var satirYuksekligi = TextRenderer.MeasureText("Ağ", Tema.Govde, Size.Empty, TextFormatFlags.NoPadding).Height;
+        var icYukseklik = 0;
+        foreach (var parca in _parcalar)
+        {
+            if (parca is KodKutusu kod)
+            {
+                kod.Boyutla(genislik);
+            }
+            else if (parca is SecilebilirMetin metin)
+            {
+                // Yüksekliği tahmin etmek yerine TextBox'a o genişlikte kaç satıra sardığını soruyoruz.
+                metin.Width = genislik;
+                metin.Height = metin.SatirSayisi * satirYuksekligi + Tema.Px(this, 2);
+            }
+            icYukseklik += parca.Height + ParcaAraligi;
+        }
+        icYukseklik -= ParcaAraligi;
 
         _balonGenisligi = genislik + 2 * YatayBosluk;
-        _balonYuksekligi = metinYuksekligi + BaslikYuksekligi + NotYuksekligi + 2 * DikeyBosluk;
+        _balonYuksekligi = icYukseklik + BaslikYuksekligi + NotYuksekligi + 2 * DikeyBosluk;
 
         // Alt satır (saat + bağlantılar) balondan geniş olabilir; kontrol ikisini de kapsar.
         var altGenislik = AltSatirGenisligi();
         Size = new Size(Math.Min(Math.Max(_balonGenisligi, altGenislik), Math.Max(_balonGenisligi, enFazlaGenislik)),
                         _balonYuksekligi + AltSatirYuksekligi);
 
-        _metin.Location = new Point(BalonX + YatayBosluk, DikeyBosluk + BaslikYuksekligi);
+        // 3) Boyut belli olunca (sağa yaslı balonda X buna bağlı) parçaları alt alta yerleştir.
+        var y = DikeyBosluk + BaslikYuksekligi;
+        foreach (var parca in _parcalar)
+        {
+            parca.Location = new Point(BalonX + YatayBosluk, y);
+            y += parca.Height + ParcaAraligi;
+        }
         AltSatiriYerlestir();
     }
 
@@ -226,10 +326,18 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
             LinkBehavior = LinkBehavior.HoverUnderline,
             TabStop = false
         };
-        baglanti.MouseEnter += (_, _) => UzerindeAyarla(true);
-        baglanti.MouseLeave += (_, _) => FareCiktiMiDenetle();
+        FareyiIzle(baglanti);
         Controls.Add(baglanti);
         return baglanti;
+    }
+
+    /// <summary>Kontrolün ve içindeki tüm kontrollerin fare giriş/çıkışını izler (bağlantıları göstermek için).</summary>
+    private void FareyiIzle(Control kontrol)
+    {
+        kontrol.MouseEnter += (_, _) => UzerindeAyarla(true);
+        kontrol.MouseLeave += (_, _) => FareCiktiMiDenetle();
+        if (kontrol == this) return;
+        foreach (Control alt in kontrol.Controls) FareyiIzle(alt);
     }
 
     private void BaglantilariGuncelle()
@@ -256,30 +364,6 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
         UzerindeAyarla(ClientRectangle.Contains(PointToClient(Cursor.Position)));
     }
 
-    private void Kopyala()
-    {
-        if (_kopyala is null || Mesaj is null) return;
-        try
-        {
-            Clipboard.SetText(Mesaj.Icerik);
-            _kopyala.Text = "Kopyalandı ✓";
-        }
-        catch (ExternalException)
-        {
-            // Pano başka bir programca kilitliyse kopyalama sessizce başarısız olur.
-            _kopyala.Text = "Kopyalanamadı";
-        }
-
-        // Kısa bir süre sonra eski yazıya dön.
-        var zamanlayici = new System.Windows.Forms.Timer { Interval = 1500 };
-        zamanlayici.Tick += (_, _) =>
-        {
-            zamanlayici.Dispose();
-            if (!_kopyala.IsDisposed) _kopyala.Text = "Kopyala";
-        };
-        zamanlayici.Start();
-    }
-
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
@@ -304,10 +388,10 @@ internal sealed class MesajBalonu : Control, ISohbetOgesi, ITemaUyumlu
                 Tur == BalonTuru.Hata ? Tema.Tehlike : Tema.Soluk, TextFormatFlags.NoPadding);
         }
 
-        if (NotYuksekligi > 0)
+        if (NotYuksekligi > 0 && _parcalar.Count > 0)
         {
             TextRenderer.DrawText(g, DurdurulduNotu, Tema.KucukEgik,
-                new Point(BalonX + YatayBosluk, _metin.Bottom + Tema.Px(this, 2)), Tema.Soluk, TextFormatFlags.NoPadding);
+                new Point(BalonX + YatayBosluk, _parcalar[^1].Bottom + Tema.Px(this, 2)), Tema.Soluk, TextFormatFlags.NoPadding);
         }
 
         if (SaatMetni is { } saat)

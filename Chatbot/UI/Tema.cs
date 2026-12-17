@@ -60,6 +60,11 @@ internal static class Tema
     public static Color AsistanBalon => Sec(0x232837, 0xFFFFFF);
     public static Color AsistanKenar => Sec(0x2E3445, 0xE2E5EC);
 
+    // Asistan yanıtındaki kod kutusu (balondan biraz farklı tonda)
+    public static Color KodZemin => Sec(0x191C25, 0xF5F7FA);
+    public static Color KodBaslikZemin => Sec(0x1F2330, 0xEBEEF4);
+    public static Color KodKenar => Sec(0x343A4D, 0xDDE1E9);
+
     // Sistem bilgisi balonu (komut çıktıları)
     public static Color BilgiBalon => Sec(0x1C202B, 0xE9ECF3);
 
@@ -80,6 +85,18 @@ internal static class Tema
     public static readonly Font Kalin = new("Segoe UI Semibold", 10F);
     public static readonly Font Baslik = new("Segoe UI Semibold", 14F);
     public static readonly Font BosDurumBaslik = new("Segoe UI Semibold", 13F);
+
+    /// <summary>Kod blokları için eş aralıklı yazı tipi: Cascadia Mono yoksa Consolas.</summary>
+    public static readonly Font Kod = EsAralikliFont(9.75F);
+
+    private static Font EsAralikliFont(float boyut)
+    {
+        // Yüklü olmayan bir yazı tipi istenirse .NET sessizce başkasına düşer; bu yüzden adı denetlenir.
+        var cascadia = new Font("Cascadia Mono", boyut);
+        if (cascadia.Name == "Cascadia Mono") return cascadia;
+        cascadia.Dispose();
+        return new Font("Consolas", boyut);
+    }
 
     /// <summary>Windows 10/11 ile gelen simge yazı tipi (ayarlar dişlisi, yenile oku...).</summary>
     public static readonly Font Simge = new("Segoe MDL2 Assets", 11F);
@@ -122,15 +139,16 @@ internal static class Tema
     /// Kaydırma çubukları Windows tarafından çizilir; koyu temada Windows 10/11'in koyu
     /// "DarkMode_Explorer" görünümü istenir, açık temada normal görünüme dönülür.
     /// </summary>
-    private static void KaydirmaCubuguTemasi(Control kontrol)
+    public static void KaydirmaCubuguTemasi(Control kontrol)
     {
         if (KaydirmaIzlenenler.TryAdd(kontrol, new object()))
             kontrol.HandleCreated += (_, _) => KaydirmaCubuguTemasi(kontrol);
         if (!kontrol.IsHandleCreated) return;
         try
         {
-            // Metin kutularında "DarkMode_CFD" kenarlığı da koyulaştırır.
-            var tema = !Koyu ? "Explorer" : kontrol is TextBox ? "DarkMode_CFD" : "DarkMode_Explorer";
+            // Kenarlıklı metin kutularında "DarkMode_CFD" kenarlığı da koyulaştırır; kenarlıksız kod kutusunda
+            // (SecilebilirMetin) yalnızca kaydırma çubuğu önemlidir, onu da "DarkMode_Explorer" koyulaştırır.
+            var tema = !Koyu ? "Explorer" : kontrol is TextBox and not Controls.SecilebilirMetin ? "DarkMode_CFD" : "DarkMode_Explorer";
             SetWindowTheme(kontrol.Handle, tema, null);
         }
         catch (DllNotFoundException)

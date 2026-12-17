@@ -172,7 +172,7 @@ Hata olursa sağlayıcı alt düzey hataları (`HttpRequestException`, `JsonExce
 
 ## Bilinen Sınırlamalar ve Geliştirme Notları
 
-- Yanıt düz metin olarak gösterilir; Markdown (kalın yazı, kod bloğu renklendirme) işlenmez, ` ``` ` işaretleri olduğu gibi görünür.
+- Yanıtlarda yalnızca temel Markdown işlenir: kod blokları (` ``` `) ayrı, eş aralıklı yazılı ve kopyalanabilir kutularda gösterilir; kalın/eğik, başlık ve madde işaretleri sade metne çevrilir. Tablolar, bağlantılar ve resimler işlenmez, kodda sözdizimi renklendirmesi yoktur.
 - Küçük yerel modeller (3B) zaman zaman yanlış veya Türkçesi bozuk yanıt verebilir ve "kısa yaz" gibi talimatlara her zaman uymaz; daha büyük bir model veya bulut API daha iyi sonuç verir.
 - İlk mesajda model belleğe yüklendiği için yanıt birkaç saniye ile birkaç dakika arasında gecikebilir.
 - Bağlam sınırı mesaj ve karakter sayısıyla yaklaşık olarak hesaplanır; gerçek token sayımı yapılmaz.
