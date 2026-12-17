@@ -1,6 +1,7 @@
 using System.Text;
 using Chatbot.Models;
 using Chatbot.Services;
+using Chatbot.UI.Controls;
 using Chatbot.UI.Dialogs;
 
 namespace Chatbot.UI;
@@ -43,7 +44,7 @@ public sealed partial class MainForm
     {
         // Önceki sohbetin hata/bilgi balonları da gitsin diye panel tamamen temizlenip yeniden doldurulur.
         _sohbet.Temizle();
-        _sohbet.GecmisiEsitle(_servis.Gecmis);
+        _sohbet.GecmisiEsitle(_servis.Gecmis, animasyonlu: false); // toplu yükleme: balonlar animasyonsuz gelir
 
         // Rol: kayıtlı talimat varsa servis onu zaten aldı; yoksa rolün kendi talimatı kullanılır.
         PersonaSec(sohbet.PersonaId ?? PersonaKatalogu.VarsayilanId, kullaniciSecti: false, talimatiDegistir: sohbet.SistemTalimati is null);
@@ -80,7 +81,7 @@ public sealed partial class MainForm
             return;
         }
         if (_oturum.Kaydet())
-            _sohbet.BilgiEkle($"Sohbet kaydedildi: {_oturum.Guncel.Baslik}");
+            Bildirim.Goster(this, $"Sohbet kaydedildi: {_oturum.Guncel.Baslik}");
         else
             _sohbet.BilgiEkle("Sohbet diske kaydedilemedi; uygulama klasörüne yazma izni olmayabilir.");
         SohbetListesiniYenile();
@@ -173,7 +174,7 @@ public sealed partial class MainForm
                 File.WriteAllText(pencere.FileName, SohbetAktarici.DisaAktarMarkdown(sohbet), new UTF8Encoding(false));
             else
                 SohbetAktarici.DisaAktarJson(sohbet, pencere.FileName);
-            _sohbet.BilgiEkle($"Sohbet dışa aktarıldı: {Path.GetFileName(pencere.FileName)}");
+            Bildirim.Goster(this, $"Dışa aktarıldı: {Path.GetFileName(pencere.FileName)}");
         }
         catch (Exception hata) when (hata is IOException or UnauthorizedAccessException)
         {
@@ -196,7 +197,7 @@ public sealed partial class MainForm
         {
             var sohbet = _oturum.IceAktar(pencere.FileName);
             SohbetiEkranaGetir(sohbet);
-            _sohbet.BilgiEkle($"Sohbet içe aktarıldı: {sohbet.Baslik}");
+            Bildirim.Goster(this, $"İçe aktarıldı: {sohbet.Baslik}");
         }
         catch (SohbetDosyasiHatasi hata)
         {
@@ -224,7 +225,7 @@ public sealed partial class MainForm
     /// <summary>Ctrl+F: sol panel kapalıysa açılır ve arama kutusuna geçilir.</summary>
     private void AramayaGec()
     {
-        _liste.Visible = true;
+        _liste.Acik = true;
         _liste.AramayaOdaklan();
     }
 

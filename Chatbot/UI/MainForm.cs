@@ -13,7 +13,7 @@ namespace Chatbot.UI;
 /// MainForm.Komutlar.cs (/komutlar), MainForm.Sohbetler.cs (sol panel işlemleri),
 /// MainForm.Ayarlar.cs (sağlayıcı, modeller, rol, tema, ayarlar penceresi).
 /// </summary>
-public sealed partial class MainForm : Form
+public sealed partial class MainForm : Form, IBildirimAlani
 {
     private const string TercihEdilenModel = "qwen2.5:3b";
 
@@ -33,10 +33,10 @@ public sealed partial class MainForm : Form
     private readonly Label _baslik = new() { Text = "Sohbet Asistanı", AutoSize = true };
     private readonly TemaKutusu _personaKutusu = new();
     private readonly TemaKutusu _modelKutusu = new();
-    private readonly Button _panelButonu;
-    private readonly Button _yenile;
-    private readonly Button _temizle;
-    private readonly Button _ayarlarButonu;
+    private readonly AnimasyonluButon _panelButonu = new(ButonTuru.Simge, simge: Simgeler.Menu);
+    private readonly AnimasyonluButon _yenile = new(ButonTuru.Simge, simge: Simgeler.Yenile);
+    private readonly AnimasyonluButon _temizle = new(ButonTuru.Simge, simge: Simgeler.Sil);
+    private readonly AnimasyonluButon _ayarlarButonu = new(ButonTuru.Simge, simge: Simgeler.Ayarlar);
     private readonly ToolTip _ipucu = new();
 
     /// <summary>
@@ -66,11 +66,6 @@ public sealed partial class MainForm : Form
         OnayIste = (soru, baslik) => MessageBox.Show(this, soru, baslik, MessageBoxButtons.YesNo,
             MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
 
-        _panelButonu = Tema.SimgeButonu("", this); // ☰ menü simgesi
-        _yenile = Tema.SimgeButonu("", this);      // yenile oku
-        _temizle = Tema.SimgeButonu("", this);     // çöp kutusu
-        _ayarlarButonu = Tema.SimgeButonu("", this); // dişli
-
         Text = "Sohbet Asistanı";
         // Ölçüler Tema.Px ile elle ölçeklendiği için WinForms'un otomatik ölçeklemesi kapatılır.
         AutoScaleMode = AutoScaleMode.None;
@@ -89,7 +84,7 @@ public sealed partial class MainForm : Form
         SohbetListesiniYenile();
         BosAciklamayiGuncelle();
         // Dar pencerede sohbet alanına yer kalsın diye sol panel kapalı başlar.
-        _liste.Visible = ClientSize.Width >= Px(820);
+        _liste.AcikAyarla(ClientSize.Width >= Px(820), animasyonlu: false);
         Tema.AgacaUygula(this);
         KontrolleriGuncelle();
         ActiveControl = _girdi.Kutu; // Pencere açılınca doğrudan yazmaya başlanabilsin.
@@ -147,11 +142,11 @@ public sealed partial class MainForm : Form
         _modelKutusu.Margin = new Padding(0, 0, Px(6), 0);
 
         _panelButonu.Anchor = AnchorStyles.Left;
-        _ipucu.SetToolTip(_panelButonu, "Sohbetler panelini aç/kapat");
         _ipucu.SetToolTip(_modelKutusu, "Yanıt üretecek model");
-        _ipucu.SetToolTip(_yenile, "Bağlantıyı ve model listesini yeniden denetle");
-        _ipucu.SetToolTip(_temizle, "Bu sohbetin mesajlarını sil (Ctrl+L)");
-        _ipucu.SetToolTip(_ayarlarButonu, "Ayarlar: sağlayıcı, API anahtarı, sıcaklık, tema…");
+        SimgeIpucu(_panelButonu, "Sohbetler panelini aç/kapat", "Ctrl+B");
+        SimgeIpucu(_yenile, "Bağlantıyı ve model listesini yeniden denetle", "F5");
+        SimgeIpucu(_temizle, "Bu sohbetin mesajlarını sil", "Ctrl+L");
+        SimgeIpucu(_ayarlarButonu, "Ayarlar: sağlayıcı, API anahtarı, sıcaklık, tema", "Ctrl+,");
 
         // Başlık grubu boş alanı doldurur; diğerleri içerikleri kadar yer kaplar.
         var dizi = new Control[] { _panelButonu, baslikGrubu, _personaKutusu, _modelKutusu, _yenile, _temizle, _ayarlarButonu };
@@ -159,7 +154,7 @@ public sealed partial class MainForm : Form
         for (var i = 0; i < dizi.Length; i++)
         {
             tablo.ColumnStyles.Add(i == 1 ? new ColumnStyle(SizeType.Percent, 100) : new ColumnStyle(SizeType.AutoSize));
-            if (dizi[i] is Button buton)
+            if (dizi[i] is AnimasyonluButon buton)
             {
                 buton.Anchor = AnchorStyles.Left;
                 buton.Margin = new Padding(Px(2), 0, Px(2), 0);
@@ -170,6 +165,16 @@ public sealed partial class MainForm : Form
 
         cubuk.Controls.Add(tablo);
         return cubuk;
+    }
+
+    /// <summary>
+    /// Yalnızca simgeden oluşan butona ipucu (fare üzerine gelince) ve ekran okuyucu için ad verir;
+    /// ipucunda kısayol da yazar: "Ayarlar (Ctrl+,)".
+    /// </summary>
+    private void SimgeIpucu(Control buton, string aciklama, string kisayol)
+    {
+        _ipucu.SetToolTip(buton, $"{aciklama} ({kisayol})");
+        buton.AccessibleName = aciklama;
     }
 
     private void KutuBicimle(ComboBox kutu, int genislik)
@@ -197,7 +202,7 @@ public sealed partial class MainForm : Form
         SizeChanged += (_, _) => DarPencereyeUyumla();
         Layout += (_, _) => DarPencereyeUyumla();
 
-        _panelButonu.Click += (_, _) => Calistir(() => _liste.Visible = !_liste.Visible);
+        _panelButonu.Click += (_, _) => Calistir(PaneliAcKapat);
         _yenile.Click += (_, _) => Calistir(ModelleriYukleAsync);
         _temizle.Click += (_, _) => Calistir(SohbetiTemizle);
         _ayarlarButonu.Click += (_, _) => Calistir(() => AyarlariAc());
@@ -207,6 +212,7 @@ public sealed partial class MainForm : Form
         _girdi.GonderIstendi += (_, _) => Calistir(GirdiyiIsleAsync);
         _girdi.DurdurIstendi += (_, _) => Calistir(Durdur);
         _sohbet.YenidenUretIstendi += (_, _) => Calistir(YenidenUretAsync);
+        _sohbet.OneriSecildi += (_, oneri) => Calistir(() => OneriUygula(oneri));
 
         _liste.YeniIstendi += (_, _) => Calistir(YeniSohbet);
         _liste.AcIstendi += (_, id) => Calistir(() => SohbetiAc(id));
@@ -246,14 +252,46 @@ public sealed partial class MainForm : Form
             case Keys.Control | Keys.F:
                 Calistir(AramayaGec);
                 return true;
+            case Keys.Control | Keys.B:
+                Calistir(PaneliAcKapat);
+                return true;
+            case Keys.F5 when _yenile.Enabled:
+                Calistir(ModelleriYukleAsync);
+                return true;
+            case Keys.Control | Keys.Oemcomma:
+                Calistir(() => AyarlariAc());
+                return true;
         }
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
-    /// <summary>Dar pencerede başlık yazısı gizlenir; bağlantı durumu ve butonlar sığsın.</summary>
+    /// <summary>Sol paneli kayarak açar/kapatır (☰ butonu ve Ctrl+B).</summary>
+    private void PaneliAcKapat() => _liste.Acik = !_liste.Acik;
+
+    /// <summary>
+    /// Boş ekrandaki bir öneri çipine tıklandı: metin mesaj kutusuna yazılır. Önerinin devamını kullanıcı
+    /// yazacaksa (ör. "Bu kodu incele") imleç sona konur; değilse mesaj hemen gönderilir.
+    /// </summary>
+    private void OneriUygula(SohbetOnerisi oneri)
+    {
+        if (_bekliyor) return;
+        _girdi.Kutu.Text = oneri.Metin;
+        _girdi.Kutu.SelectionStart = _girdi.Kutu.TextLength;
+        _girdi.Kutu.Focus();
+        if (oneri.HemenGonder) Calistir(GirdiyiIsleAsync);
+    }
+
+    /// <summary>Bildirimler (toast) sohbet alanının altında, mesaj kutusunun hemen üstünde ortalanır.</summary>
+    Rectangle IBildirimAlani.BildirimAlani => _sohbet.RectangleToScreen(_sohbet.ClientRectangle);
+
+    /// <summary>
+    /// Dar pencerede başlık yazısı gizlenir ve rol/model kutuları daralır; bağlantı durumu ve butonlar sığsın.
+    /// </summary>
     private void DarPencereyeUyumla()
     {
         _baslik.Visible = ClientSize.Width >= Px(900);
+        var kutuGenisligi = Px(ClientSize.Width >= Px(760) ? 170 : 130);
+        if (_personaKutusu.Width != kutuGenisligi) _personaKutusu.Width = _modelKutusu.Width = kutuGenisligi;
     }
 
     // ---------------------------------------------------------------- Hata güvenliği

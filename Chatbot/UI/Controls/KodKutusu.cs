@@ -39,8 +39,8 @@ internal sealed class KodKutusu : Control, ITemaUyumlu
             LinkBehavior = LinkBehavior.HoverUnderline,
             TabStop = false
         };
-        _kopyala.LinkClicked += (_, _) => PanoYardimcisi.Kopyala(_kopyala, _hamKod, KopyalaYazisi);
-        // Yazı "Kopyalandı ✓" olunca genişlik değişir; bağlantı sağa yaslı kalsın.
+        _kopyala.LinkClicked += (_, _) => PanoYardimcisi.Kopyala(_kopyala, _hamKod);
+        // Bağlantının genişliği değişirse (ör. yazı tipi) sağa yaslı kalsın.
         _kopyala.SizeChanged += (_, _) => BaglantiyiYerlestir();
         Controls.Add(_kopyala);
 
