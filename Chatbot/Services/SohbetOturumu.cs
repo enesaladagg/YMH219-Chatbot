@@ -11,11 +11,13 @@ public sealed class SohbetOturumu
 {
     private readonly ChatServisi _servis;
     private readonly SohbetDeposu _depo;
+    private readonly SohbetArayici _arayici;
 
     public SohbetOturumu(ChatServisi servis, SohbetDeposu depo)
     {
         _servis = servis ?? throw new ArgumentNullException(nameof(servis));
         _depo = depo ?? throw new ArgumentNullException(nameof(depo));
+        _arayici = new SohbetArayici(depo);
     }
 
     /// <summary>Açık sohbetin bilgileri (kimlik, başlık, rol...). Mesajlar kaydedilirken servisten alınır.</summary>
@@ -30,6 +32,9 @@ public sealed class SohbetOturumu
 
     /// <summary>Kayıtlı sohbetlerin özetleri (en yeni başta).</summary>
     public IReadOnlyList<SohbetOzeti> Listele() => _depo.Listele();
+
+    /// <summary>Kayıtlı sohbetlerde arar (başlık ve mesajlar); boş sorgu tüm sohbetleri döndürür.</summary>
+    public IReadOnlyList<AramaSonucu> Ara(string? sorgu) => _arayici.Ara(sorgu);
 
     /// <summary>Geçmişi temizleyip yeni, boş bir sohbet başlatır. Seçili rol korunur.</summary>
     public void YeniBaslat()
