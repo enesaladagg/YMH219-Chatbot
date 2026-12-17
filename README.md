@@ -46,7 +46,7 @@ Geliştirme ve ekran görüntüleri **Ollama + qwen2.5:3b** ile yapılmıştır.
 - **Ayarlar penceresi:** sağlayıcı (Ollama / bulut), adresler, API anahtarı, sıcaklık (yaratıcılık), bağlam sınırı, akış açık/kapalı, koyu tema, **uzun kodu yan panelde göster** (kapatılırsa kod sohbetin içinde gösterilir), özel rol talimatı ve **Bağlantıyı sına**
 - **Açık / koyu tema** (çalışırken değişir), bağlantı durumu göstergesi, pencere boyutunun hatırlanması
 - Ayrıntılı hata sınıflandırması: bağlantı yok, zaman aşımı, model bulunamadı, geçersiz anahtar, istek sınırı, sunucu hatası, bozuk yanıt
-- 464 otomatik test (xUnit); sahte HTTP sunucusuyla Ollama'sız çalışır, Ollama açıksa gerçek modelle uçtan uca testler de çalışır
+- 468 otomatik test (xUnit); sahte HTTP sunucusuyla Ollama'sız çalışır, Ollama açıksa gerçek modelle uçtan uca testler de çalışır
 
 **Arayüz ve animasyonlar**
 - **Animasyonlu butonlar:** üzerine gelince yumuşak renk geçişi, basınca hafif içe çökme, birincil butonlarda tıklanan noktadan yayılan dalga, klavyeyle gezinirken görünür odak halkası; iki temada da okunabilen pasif görünüm
