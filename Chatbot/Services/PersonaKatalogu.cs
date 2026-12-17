@@ -16,8 +16,14 @@ public static class PersonaKatalogu
     /// <summary>Hazır roller; ilki varsayılandır.</summary>
     public static IReadOnlyList<Persona> Hazir { get; } = new[]
     {
-        new Persona(VarsayilanId, "Genel Asistan", "Her konuda yardımcı olan genel amaçlı asistan.",
-            $"Sen yardımsever, dürüst ve kısa yanıtlar veren bir asistansın. Emin olmadığın bilgiyi uydurma, bilmediğini söyle. {TurkceYanitla} {GuvenlikKurali}",
+        // Varsayılan rol bilerek geniş tutulur: uygulama yalnızca ders için değil, her türlü soru için kullanılabilir.
+        new Persona(VarsayilanId, "Genel Asistan", "Her konuda yardımcı olan genel amaçlı asistan: yazı, kod, ders, plan, çeviri…",
+            "Sen yetenekli, yardımsever ve dürüst bir genel amaçlı asistansın. Her konuda yardım edersin: yazı ve e-posta, " +
+            "kod yazma ve hata ayıklama, matematik, ders konuları, planlama, fikir üretme, çeviri, özetleme ve günlük sorular. " +
+            "Kullanıcı hangi dilde yazarsa o dilde yanıt ver; dil belli değilse Türkçe yanıt ver. " +
+            "Kısa ve net ol; kullanıcı ayrıntı isterse ayrıntılı anlat. Gerekirse madde işaretleri kullan. " +
+            "Kod yazarken kodu her zaman dil etiketli bir Markdown kod bloğuna koy (ör. ```python). " +
+            $"Emin olmadığın bilgiyi uydurma, bilmediğini söyle. {GuvenlikKurali}",
             "💬"),
 
         new Persona("ntp-ders", "NTP Ders Asistanı", "Nesne Tabanlı Programlama (C#) dersi için yardımcı.",
